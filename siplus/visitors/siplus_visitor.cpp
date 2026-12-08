@@ -1,27 +1,31 @@
 #include <algorithm>
 #include <any>
+#include <functional>
 #include <memory>
 
 #include "BufferedTokenStream.h"
 
-#include "block_contents_visitor.hxx"
-#include "siplus/text/constructor_steps/literal_step.hxx"
-#include "siplus/text/constructor_steps/repeated_constructor_step.hxx"
-#include "siplus/text/constructor_steps/retriever_step.hxx"
+#include "siplus/error.h"
+#include "siplus/error.hxx"
 #include "siplus/util.hxx"
 #include "siplus/context.hxx"
-#include "siplus/text/constructor.hxx"
+#include "siplus/value_retrievers/accessor_retriever.hxx"
+#include "siplus/value_retrievers/binary_operator_value_retriever.hxx"
+#include "siplus/value_retrievers/literal_retriever.hxx"
 
+#include "siplus_visitor.hxx"
+#include "../text.hxx"
+#include "../types/function.hxx"
 #include "../generated/StringInterpolatorParser.h"
 #include "../generated/StringInterpolatorLexer.h"
+#include "../retrievers/indexer_value_retriever.hxx"
 #include "../retrievers/literal_array_retriever.hxx"
 #include "../retrievers/default_data_retriever.hxx"
+#include "../retrievers/invoke_callable_retriever.hxx"
+#include "../retrievers/binary_operator_retriever.hxx"
+#include "../retrievers/unary_operator_retriever.hxx"
 #include "../retrievers/variable_assignment_retriever.hxx"
 #include "../util.hxx"
-#include "siplus_visitor.hxx"
-#include "expr_suffix_visitor.hxx"
-#include "piped_expr_visitor.hxx"
-#include "siplus/value_retrievers/literal_retriever.hxx"
 
 namespace SIPLUS_NAMESPACE {
 
@@ -74,14 +78,88 @@ bool parse_bool(const std::string& text) {
     }
 }
 
-} /* anonymous */
+struct FuncDefStmt : Statement {
+    std::string name;
+
+    FuncDefStmt(std::string name) : name(name) {}
+
+    void invoke(InvocationContext& context) override {
+        // We actually dont need to do anything here
+    }
+};
+
+struct VariableDeclarationStmt : Statement {
+    VariableDeclarationStmt(
+        std::shared_ptr<VariableRetriever> variable,
+        std::shared_ptr<ValueRetriever> value
+    ) : variable_(variable), value_(value) {
+        if(variable->is_const() && !value) {
+            throw std::runtime_error{"Const variable '" + variable->name() + "' not initialized"};
+        }
+    }
+
+    void invoke(InvocationContext& ctx) override {
+        if(variable_->is_persist()) {
+            if(!persistInitialized_) {
+                auto value = value_->retrieve(ctx);
+                variable_->set_value(ctx, value);
+                persistInitialized_ = true;
+            }
+        } else {
+            auto value = value_->retrieve(ctx);
+            variable_->set_value(ctx, value);
+        }
+    }
+
+private:
+    std::shared_ptr<VariableRetriever> variable_;
+    std::shared_ptr<ValueRetriever> value_;
+    bool persistInitialized_ = false;
+};
+
+struct ExprStmt : Statement {
+    ExprStmt(
+        std::shared_ptr<ValueRetriever> expression
+    ) : expression_(expression) { }
+
+    void invoke(InvocationContext& ctx) override {
+        expression_->retrieve(ctx);
+    }
+
+private:
+    std::shared_ptr<ValueRetriever> expression_;
+};
+
+
+struct StatementExecutingValueRetriever : public ValueRetriever {
+    StatementExecutingValueRetriever(
+        std::vector<std::shared_ptr<Statement>> stmts,
+        std::shared_ptr<ValueRetriever> expr
+   ) : statements_(stmts), expr_(expr) {}
+
+    UnknownDataTypeContainer 
+    retrieve(InvocationContext& value) const override {
+        for(auto stmt : statements_) {
+            stmt->invoke(value);
+        }
+
+        return expr_->retrieve(value);
+    }
+
+private:
+    std::vector<std::shared_ptr<Statement>> statements_;
+    std::shared_ptr<ValueRetriever> expr_;
+};
+
+} /* namespace anonymous */
 
 
 siplus_visitor::siplus_visitor(
     std::shared_ptr<SIPlusParserContext> context, 
-    std::shared_ptr<BuildContext> buildContext,
     const antlr4::BufferedTokenStream& tokens
-) : context_(context), buildContext_(buildContext), tokens_(tokens) {}
+) : context_(context), buildContext_(), tokens_(tokens) {
+    scopeStack_.push(buildContext_.scopes.root);
+}
 
 std::any siplus_visitor::visitString(StringInterpolatorParser::StringContext *node) {
     std::stringstream ss;
@@ -96,33 +174,33 @@ std::any siplus_visitor::visitString(StringInterpolatorParser::StringContext *no
         }
     }
 
-    return make_data<types::StringType>(ss.str());
+    currentValue_ = make_data<types::StringType>(ss.str());
+
+    return {};
 }
 
 std::any siplus_visitor::visitInteger(StringInterpolatorParser::IntegerContext *node) {
-    return make_data<types::IntegerType>(parse_int(node->getText()));
+    currentValue_ = make_data<types::IntegerType>(parse_int(node->getText()));
+
+    return {};
 }
 
 std::any siplus_visitor::visitFloat(StringInterpolatorParser::FloatContext *node) {
-    return make_data<types::FloatType>(parse_float(node->getText()));
+    currentValue_ = make_data<types::FloatType>(parse_float(node->getText()));
+
+    return {};
 }
 
 std::any siplus_visitor::visitBoolean(StringInterpolatorParser::BooleanContext *node) {
-    return make_data<types::BoolType>(parse_bool(node->getText()));
+    currentValue_ = make_data<types::BoolType>(parse_bool(node->getText()));
+
+    return {};
 }
 
 std::any siplus_visitor::visitNull(StringInterpolatorParser::NullContext *ctx) {
-    return UnknownDataTypeContainer{};
-}
+    currentValue_ = UnknownDataTypeContainer{};
 
-std::any siplus_visitor::visitPrimitive(StringInterpolatorParser::PrimitiveContext *ctx) {
-    auto value = visitChildren(ctx);
-
-    if(!value.has_value()) {
-        throw std::runtime_error{"Unknown primitive syntax"};
-    }
-
-    return value;
+    return {};
 }
 
 std::any siplus_visitor::visitArray(StringInterpolatorParser::ArrayContext *ctx) {
@@ -130,149 +208,460 @@ std::any siplus_visitor::visitArray(StringInterpolatorParser::ArrayContext *ctx)
     std::vector<std::shared_ptr<ValueRetriever>> vals;
     vals.reserve(exprCtxs.size());
 
-    siplus_visitor visitor{context_, buildContext_, tokens_};
-    std::transform(exprCtxs.begin(), exprCtxs.end(), std::back_inserter(vals),
-                [&visitor](auto *ctx) { return visitor.visit(ctx); });
+    std::transform(
+        exprCtxs.begin(), 
+        exprCtxs.end(), 
+        std::back_inserter(vals),
+        [this](auto *ctx) { 
+            visit(ctx); 
+            return consumeExpr();
+        }
+    );
 
-    return detail::make_retriever<LiteralArrayValueRetriever>(vals);
-}
+    currentExpression_ = detail::make_retriever<LiteralArrayValueRetriever>(vals);
 
-std::any siplus_visitor::visitLiteral(StringInterpolatorParser::LiteralContext *ctx) {
-    if(ctx->array()) {
-        return visitArray(ctx->array());
-    } else if(ctx->primitive()) {
-        auto val = visit(ctx->primitive());
-        return detail::make_retriever<LiteralValueRetriever>(val);
-    } else {
-        throw std::runtime_error{"Unknown literal syntax"};
-    }
+    return {};
 }
 
 std::any siplus_visitor::visitCall(StringInterpolatorParser::CallContext *ctx) {
-    auto name = ctx->ID()->getText();
-    bool custom = static_cast<bool>(ctx->AT());
-    auto exprCtxs = ctx->expr();
+    auto parentVal = consumeExpr();
+    const bool isCustom = static_cast<bool>(ctx->AT());
+    const auto name = ctx->ID()->getText();
+    const auto exprCtxs = ctx->unpiped_expression();
+    std::shared_ptr<ValueRetriever> result;
     std::vector<std::shared_ptr<ValueRetriever>> args;
     args.reserve(exprCtxs.size());
 
-    std::transform(exprCtxs.begin(), exprCtxs.end(), std::back_inserter(args), [this](auto *ctx) { return visit(ctx); });
+    std::transform(
+        exprCtxs.begin(), 
+        exprCtxs.end(), 
+        std::back_inserter(args), 
+        [this](auto *ctx) {
+            visit(ctx); 
+            return consumeExpr();
+        }
+    );
 
-    if(custom) {
-        return buildContext_->function(name).value(nullptr, args);
+    if(isCustom) {
+        auto function = currentScope()->getVariable(name);
+
+        currentExpression_ = detail::make_retriever<InvokeCallableValueRetriever>(
+            function, parentVal, args
+        );
     } else {
-        return context_->function(name).value(nullptr, args);
+        currentExpression_ = context_->function(name).value(parentVal, args);
     }
+
+    return {};
 }
 
 std::any siplus_visitor::visitVariable(StringInterpolatorParser::VariableContext *ctx) {
     const auto name = ctx->ID()->getText();
-    const auto variable = buildContext_->get_variable(name);
+    const auto variable = currentScope()->getVariable(name);
 
-    return std::static_pointer_cast<ValueRetriever>(variable);
+    currentExpression_ = std::static_pointer_cast<ValueRetriever>(variable);
+
+    return {};
+}
+
+std::any siplus_visitor::visitFunction_definition(StringInterpolatorParser::Function_definitionContext *ctx) {
+    const auto scope = pushScope();
+    std::string name = "(anonymous)";
+    if(auto nameCtx = ctx->ID()) {
+        name = nameCtx->getText();
+    }
+
+    FunctionInfo info = FunctionInfo{
+        .name = name,
+        .scope = scope,
+        .requiredCount = 0,
+        .parameters = {},
+    };
+
+    VariableOpts paramDeclareOpts;
+
+    if(const auto parameterCtxs = ctx->function_parameters(); parameterCtxs) {
+        auto parameterDefinitions = parameterCtxs->function_parameter();
+        bool optionalFound = false;
+        size_t requiredCount = 0;
+
+        info.parameters.reserve(parameterDefinitions.size());
+
+        for(auto param : parameterDefinitions) {
+            const bool required = !param->QUESTION();
+            const auto name = param->ID()->getText();
+            info.parameters.emplace_back(ParameterInfo{
+                .name = name,
+                .variable = scope->declareVariable(name, paramDeclareOpts),
+            });
+
+            if(optionalFound && required) {
+                throw std::runtime_error{"Non-optional parameters cannot appear after an optional parameter."};
+            }
+
+            optionalFound = optionalFound || !required;
+            if(!optionalFound) {
+                requiredCount++;
+            }
+        }
+    }
+
+    visit(ctx->unpiped_expression());
+    info.retriever = consumeExpr();
+
+    popScope();
+
+    currentValue_ = UnknownDataTypeContainer{ 
+        std::make_shared<types::FunctionType>(), 
+        new FunctionInfo(std::move(info)),
+        [](void* ptr) { delete reinterpret_cast<FunctionInfo*>(ptr); }
+    };
+
+    return {};
+}
+
+std::any siplus_visitor::visitVariable_declaration(StringInterpolatorParser::Variable_declarationContext *ctx) {
+    const auto name = ctx->ID()->getText();
+    VariableOpts opts{
+        .is_persist = static_cast<bool>(ctx->PERSIST()),
+        .is_const = static_cast<bool>(ctx->CONST()),
+    };
+    std::shared_ptr<VariableRetriever> variable = currentScope()->declareVariable(name, opts);
+    std::shared_ptr<ValueRetriever> value;
+
+    if(auto expr = ctx->expr(); expr) {
+        visit(expr);
+        value = consumeExpr();
+    }
+
+    currentStatement_ = std::make_unique<VariableDeclarationStmt>(variable, value);
+
+    return {};
+}
+
+std::any siplus_visitor::visitStatementExpression(StringInterpolatorParser::StatementExpressionContext *ctx) {
+    visit(ctx->expr());
+    currentStatement_ = std::make_unique<ExprStmt>(consumeExpr());
+
+    return {};
+}
+
+std::any siplus_visitor::visitStatementFunctionDefinition(StringInterpolatorParser::StatementFunctionDefinitionContext *ctx) {
+    std::string name = "(anonymous)";
+    if(auto nameCtx = ctx->function_definition()->ID(); nameCtx) {
+        name = nameCtx->getText();
+    }
+    
+    visit(ctx->function_definition());
+    auto expression = detail::make_retriever<LiteralValueRetriever>(consumeValue());
+    auto variable = currentScope()->declareVariable(name, {
+        .is_persist = false,
+        .is_const = true,
+    });
+
+    currentStatement_ = make_unique<VariableDeclarationStmt>(variable, expression);
+
+    return {};
+}
+
+std::any siplus_visitor::visitBlock_contents(StringInterpolatorParser::Block_contentsContext *ctx) {
+    const auto stmtCtxs = ctx->block_statement();
+    std::vector<std::shared_ptr<Statement>> stmts;
+    stmts.reserve(stmtCtxs.size());
+
+    //Visit statements first, otherwise dependent variables may not be initialized
+    std::ranges::transform(
+        stmtCtxs,
+        std::back_inserter(stmts), 
+        [this](auto *ctx) { 
+            visit(ctx); 
+            return consumeStatement();
+        }
+    );
+
+    // This must be called after the `transform` above are executed so that variable 
+    // declarations are handled prior to expression parsing.
+    visit(ctx->expr());
+    currentExpression_ = detail::make_retriever<StatementExecutingValueRetriever>(stmts, consumeExpr());
+
+    return {};
 }
 
 std::any siplus_visitor::visitBlock(StringInterpolatorParser::BlockContext *ctx) {
-    auto buildContext = make_build_context(buildContext_);
-    block_contents_visitor visitor{context_, buildContext, tokens_};
-    return visitor.visit(ctx->block_contents());
-}
+    pushScope();
+    visit(ctx->block_contents());
+    popScope();
 
-std::any siplus_visitor::visitPiped_suffixable_expr(StringInterpolatorParser::Piped_suffixable_exprContext *ctx) {
-    expr_suffix_visitor visitor{detail::make_retriever<default_data_retriever>(), context_, buildContext_, tokens_};
-    
-    if(auto aCtx = ctx->accessor()) {
-        visitor.visitAccessor(aCtx);
-    } else if(auto iCtx = ctx->indexer()) {
-        visitor.visitIndexer(iCtx);
-    }
-
-    return visitor.value;
-}
-
-std::any siplus_visitor::visitPiped_expr(StringInterpolatorParser::Piped_exprContext *ctx) {
-    const auto expr = visit(ctx->expr());
-    piped_expr_parts_visitor visitor{expr, context_, buildContext_, tokens_};
-    return visitor.visitMultiple(ctx->piped_expr_part());
-}
-
-std::any siplus_visitor::visitSuffixable_expr(StringInterpolatorParser::Suffixable_exprContext *ctx) {
-    if(auto literalCtx = ctx->literal()) {
-        return visitLiteral(literalCtx);
-    } else if(auto variableCtx = ctx->variable()) {
-        return visitVariable(variableCtx);
-    } else if(auto blockCtx = ctx->block()) {
-        return visitBlock(blockCtx);
-    } else if(auto pSuffixableCtx = ctx->piped_suffixable_expr()) {
-        return visitPiped_suffixable_expr(pSuffixableCtx);
-    } else {
-        throw std::runtime_error{"Unknown suffxiable_expr syntax"};
-    }
+    return {};
 }
 
 std::any siplus_visitor::visitVariable_assignment(StringInterpolatorParser::Variable_assignmentContext *ctx) {
-    auto expression = visit(ctx->expr());
     std::string varName = ctx->ID()->getText();
-    std::shared_ptr<VariableRetriever> variable = buildContext_->get_variable(varName);
+    auto variable = currentScope()->getVariable(varName);
+
+    visit(ctx->unpiped_expression());
 
     if(variable->is_const()) {
-        throw std::runtime_error{util::to_string(
-            "Attempted to mutate a const variable '$", varName, "'.")};
+        throw ConstMutationException{varName};
     }
 
-    return detail::make_retriever<variable_assignment_retriever>(variable, expression);
+    currentExpression_ = detail::make_retriever<variable_assignment_retriever>(variable, consumeExpr());
+
+    return {};
 }
 
-std::any siplus_visitor::visitExpr(StringInterpolatorParser::ExprContext *ctx) {
-    if(auto suffixableCtx = ctx->suffixable_expr()) { // suffixable_expr ( WS* expr_suffix )*
-        auto suffixes = ctx->expr_suffix();
-        auto base = visit(suffixableCtx);
 
-        expr_suffix_visitor visitor{base, context_, buildContext_, tokens_};
-        return visitor.visitMultiple(suffixes);
-    } else if(ctx->DOT()) { // DOT
-        return detail::make_retriever<default_data_retriever>();
-    } else if(auto callCtx = ctx->call()) { // call
-        return visitCall(callCtx);
-    } else if(auto assignmentCtx = ctx->variable_assignment()) { // assignment
-        return visitVariable_assignment(assignmentCtx);
-    } else {
-        throw std::runtime_error{"Unknown expr syntax"};
+std::any siplus_visitor::visitExpressionDefault(StringInterpolatorParser::ExpressionDefaultContext *ctx) {
+    currentExpression_ = detail::make_retriever<default_data_retriever>();
+
+    return {};
+}
+
+std::any siplus_visitor::visitExpressionPrimitive(StringInterpolatorParser::ExpressionPrimitiveContext *ctx) {
+    visit(ctx->primitive());
+
+    currentExpression_ = detail::make_retriever<LiteralValueRetriever>(consumeValue());
+
+    return {};
+}
+
+std::any siplus_visitor::visitExpressionSuffix(StringInterpolatorParser::ExpressionSuffixContext *ctx) {
+    visit(ctx->unpiped_expression());
+    auto expr = consumeExpr();
+
+    if(auto indexCtx = ctx->indexer()) {
+        visit(indexCtx->expr());
+        auto index = consumeExpr();
+
+        currentExpression_ = detail::make_retriever<indexer_value_retriever>(context_, expr, index);
+    } else if(ctx->accessor()) {
+        currentExpression_ = detail::make_retriever<AccessorValueRetriever>(expr, ctx->accessor()->ID()->getText());
     }
+
+    return {};
 }
 
-std::any siplus_visitor::visitInterp_eval(StringInterpolatorParser::Interp_evalContext *ctx) {
-    auto value = block_contents_visitor{context_, buildContext_, tokens_}
-        .visit(ctx->block_contents());
+std::any siplus_visitor::visitExpressionPrefixUnary(StringInterpolatorParser::ExpressionPrefixUnaryContext *ctx) {
+    visit(ctx->unpiped_expression());
 
-    return std::static_pointer_cast<text::TextConstructorStep>(
-        std::make_shared<text::ValueRetrieverConstructorStep>(context_, value)
+    // We only support a not operator right now, so no checks needed
+    currentExpression_ = detail::make_retriever<UnaryOperatorRetriever>(
+        consumeExpr(), 
+        [](auto val) static { return make_data(!val); }
     );
+
+    return {};
 }
 
-std::any siplus_visitor::visitInterp_loop(StringInterpolatorParser::Interp_loopContext *ctx) {
-    auto value = block_contents_visitor{context_, buildContext_, tokens_}
-        .visit(ctx->interp_loop_start()->block_contents());
+std::any siplus_visitor::visitExpressionAddSubtract(StringInterpolatorParser::ExpressionAddSubtractContext *ctx) {
+    visit(ctx->left);
+    auto left = consumeExpr();
 
-    auto content = siplus_visitor{context_, make_build_context(buildContext_), tokens_}
-        .visit(ctx->interpolated_str());
+    visit(ctx->right);
+    auto right = consumeExpr();
 
-    return std::static_pointer_cast<text::TextConstructorStep>(
-        std::make_shared<text::RepeatedConstructorConstructorStep>(context_, value, content)
-    );
-}
-
-
-std::any siplus_visitor::visitInterp_stmt(StringInterpolatorParser::Interp_stmtContext *ctx) {
-    if(auto loopCtx = ctx->interp_loop()) {
-        return visitInterp_loop(loopCtx);
-    } else if(auto evalCtx = ctx->interp_eval()) {
-        return visitInterp_eval(ctx->interp_eval());
+    const BinaryOperatorTypeExtension *extension;
+    if(ctx->PLUS()) {
+        extension = TypeInfo::Addable;
+    } else if(ctx->HYPHEN()) {
+        extension = TypeInfo::Subtractable;
     } else {
-        throw std::runtime_error{"Unknown interp_stmt syntax"};
+        throw std::runtime_error{"Invalid operator for add/subtract operation"};
     }
+
+    currentExpression_ = detail::make_retriever<BinaryOperatorFunctionRetriever>(extension, left, right);
+
+    return {};
 }
 
-std::any siplus_visitor::visitInterp_normal(StringInterpolatorParser::Interp_normalContext *ctx) {
+std::any siplus_visitor::visitExpressionMultiplyDivide(StringInterpolatorParser::ExpressionMultiplyDivideContext *ctx) {
+    visit(ctx->left);
+    auto left = currentExpression_;
+
+    visit(ctx->right);
+    auto right = currentExpression_;
+
+    const BinaryOperatorTypeExtension *extension;
+    if(ctx->STAR()) {
+        extension = TypeInfo::Multiplicable;
+    } else if(ctx->SLASH()) {
+        extension = TypeInfo::Divisible;
+    } else {
+        throw std::runtime_error{"Invalid operator for multiply/divide operation"};
+    }
+
+    currentExpression_ = detail::make_retriever<BinaryOperatorFunctionRetriever>(extension, left, right);
+
+    return {};
+}
+
+std::any siplus_visitor::visitExpressionComparison(StringInterpolatorParser::ExpressionComparisonContext *ctx) {
+    visit(ctx->left);
+    auto left = consumeExpr();
+
+    visit(ctx->right);
+    auto right = consumeExpr();
+
+    BinaryOperatorRetriever::impl_type impl;
+    if(ctx->OPERATOR_EQUAL()) {
+        impl = [](auto left, auto right) static { return make_data(left == right); };
+    } else if(ctx->OPERATOR_NEQUAL()) {
+        impl = [](auto left, auto right) static { return make_data(left != right); };
+    } else if(ctx->ANGLE_BRACE_OPEN()) {
+        impl = [](auto left, auto right) static { return make_data(left < right); };
+    } else if(ctx->ANGLE_BRACE_CLOSE()) {
+        impl = [](auto left, auto right) static { return make_data(left > right); };
+    } else if(ctx->OPERATOR_LTE()) {
+        impl = [](auto left, auto right) static { return make_data(left <= right); };
+    } else if(ctx->OPERATOR_GTE()) {
+        impl = [](auto left, auto right) static { return make_data(left >= right); };
+    } else {
+        throw std::runtime_error{"Invalid operator for comparison operation"};
+    }
+
+    currentExpression_ = detail::make_retriever<BinaryOperatorRetriever>(left, right, impl);
+
+    return {};
+}
+
+std::any siplus_visitor::visitExpressionBoolean(StringInterpolatorParser::ExpressionBooleanContext *ctx) {
+    visit(ctx->left);
+    auto left = consumeExpr();
+
+    visit(ctx->right);
+    auto right = consumeExpr();
+
+    std::function<UnknownDataTypeContainer (UnknownDataTypeContainer, UnknownDataTypeContainer)> impl;
+    if(ctx->OPERATOR_AND()) {
+        impl = [](auto left, auto right) static { return make_data(left && right); };
+    } else if(ctx->OPERATOR_OR()) {
+        impl = [](auto left, auto right) static { return make_data(left || right); };
+    } else if(ctx->OPERATOR_XOR()) {
+        impl = [](auto left, auto right) static { return make_data(left != right); };
+    } else {
+        throw std::runtime_error{"Invalid operator for logical operation"};
+    }
+
+    currentExpression_ = detail::make_retriever<BinaryOperatorRetriever>(left, right, impl);
+
+    return {};
+}
+
+std::any siplus_visitor::visitExpressionPipedSuffix(StringInterpolatorParser::ExpressionPipedSuffixContext *ctx) {
+    visit(ctx->expr());
+    auto expr = consumeExpr();
+
+    for(auto child : ctx->children) {
+        if(auto indexer = dynamic_cast<StringInterpolatorParser::IndexerContext*>(child); indexer != nullptr) {
+            visit(indexer->expr());
+            auto index = consumeExpr();
+
+            expr = detail::make_retriever<indexer_value_retriever>(context_, expr, index);
+        } else if(auto accessor = dynamic_cast<StringInterpolatorParser::AccessorContext*>(child); accessor != nullptr) {
+            expr = detail::make_retriever<AccessorValueRetriever>(expr, accessor->ID()->getText());
+        }
+    }
+
+    currentExpression_ = expr;
+
+    return {};
+}
+
+std::any siplus_visitor::visitExpressionPipedInvocation(StringInterpolatorParser::ExpressionPipedInvocationContext *ctx) {
+    visit(ctx->expr());
+    return visit(ctx->call());
+}
+
+std::any siplus_visitor::visitExpressionFunctionDefinition(StringInterpolatorParser::ExpressionFunctionDefinitionContext *ctx) {
+    visit(ctx->function_definition());
+    currentExpression_ = detail::make_retriever<LiteralValueRetriever>(consumeValue());
+
+    return {};
+}
+
+std::any siplus_visitor::visitInterpolated_eval(StringInterpolatorParser::Interpolated_evalContext *ctx) {
+    visit(ctx->block_contents());
+
+    currentStep_ = std::make_unique<text::ValueRetrieverConstructorStep>(context_, consumeExpr());
+
+    return {};
+}
+
+std::any siplus_visitor::visitInterpolated_loop(StringInterpolatorParser::Interpolated_loopContext *ctx) {
+    visit(ctx->block_contents());
+    auto iterable = consumeExpr();
+
+    auto scope = pushScope();
+    visit(ctx->interpolated_string());
+    popScope();
+
+    currentStep_ = std::make_unique<text::RepeatedConstructorConstructorStep>(scope, iterable, consumeConstructor());
+
+    return {};
+}
+
+std::any siplus_visitor::visitInterpolated_conditional(StringInterpolatorParser::Interpolated_conditionalContext *ctx) {
+    const auto elseifCtxs = ctx->interpolated_conditional_elseif();
+    text::ConditionalConstructorStep::pair_type mainPart;
+    std::vector<text::ConditionalConstructorStep::pair_type> elseifParts;
+    std::optional<text::ConditionalConstructorStep::pair_type> elsePart;
+
+    // Parse initial {? ... } part
+    {
+        auto scope = pushScope();
+
+        visit(ctx->interpolated_conditional_start()->block_contents());
+        auto mainExpr = consumeExpr();
+
+        visit(ctx->interpolated_string());
+
+        mainPart = {scope, mainExpr, consumeConstructor()};
+
+        popScope();
+    }
+
+    // Parse {?: ... } parts
+    elseifParts.reserve(elseifCtxs.size());
+    for(const auto elseifCtx : elseifCtxs) {
+        auto scope = pushScope();
+
+        visit(ctx->interpolated_conditional_start()->block_contents());
+        auto condition = consumeExpr();
+
+        visit(ctx->interpolated_string());
+
+        elseifParts.push_back({scope, condition, consumeConstructor()});
+
+        popScope();
+    }
+
+    // Parse the else part {: ... }
+    if(auto elseCtx = ctx->interpolated_conditional_else(); elseCtx) {
+        std::shared_ptr<ValueRetriever> elseInit;
+        auto scope = pushScope();
+
+        if(auto blockContents = elseCtx->block_contents(); blockContents) {
+            visit(blockContents);
+            elseInit = consumeExpr();
+        }
+
+        visit(elseCtx->interpolated_string());
+
+        elsePart = { scope, elseInit, consumeConstructor()};
+
+        popScope();
+    }
+
+    currentStep_ = std::make_unique<text::ConditionalConstructorStep>(
+        std::move(mainPart), 
+        std::move(elseifParts), 
+        std::move(elsePart)
+    );
+
+    return {};
+}
+
+std::any siplus_visitor::visitInterpolated_normal(StringInterpolatorParser::Interpolated_normalContext *ctx) {
     std::stringstream ss;
 
     auto stop = ctx->stop->getTokenIndex();
@@ -285,29 +674,42 @@ std::any siplus_visitor::visitInterp_normal(StringInterpolatorParser::Interp_nor
         }
     }
 
-    return std::static_pointer_cast<text::TextConstructorStep>(
-        std::make_shared<text::LiteralConstructorStep>(ss.str())
-    );
+    currentStep_ = std::make_unique<text::LiteralConstructorStep>(ss.str());
+
+    return {};
 }
 
-std::any siplus_visitor::visitInterp_part(StringInterpolatorParser::Interp_partContext *ctx) {
-    if(auto stmtCtx = ctx->interp_stmt()) {
-        return visitInterp_stmt(stmtCtx);
-    } else if(auto normalCtx = ctx->interp_normal()) {
-        return visitInterp_normal(normalCtx);
-    } else {
-        throw std::runtime_error{"Unknown interp_part syntax"};
+std::any siplus_visitor::visitInterpolated_string(StringInterpolatorParser::Interpolated_stringContext *ctx) {
+    auto constructor = std::make_unique<text::TextConstructor>();
+
+    for(auto step : ctx->interpolated_part()) {
+        visit(step);
+        constructor->addStep(consumeStep());
     }
+
+    currentConstructor_ = std::move(constructor);
+
+    return {};
 }
 
-std::any siplus_visitor::visitInterpolated_str(StringInterpolatorParser::Interpolated_strContext *ctx) {
-    text::TextConstructor constructor;
+std::shared_ptr<ScopeInfo> siplus_visitor::currentScope() const {
+    return scopeStack_.top();
+}
 
-    for(auto step : ctx->interp_part()) {
-        constructor.addStep(visit(step));
-    }
+std::shared_ptr<ScopeInfo> siplus_visitor::rootScope() const {
+    return buildContext_.scopes.root;
+}
 
-    return constructor;
+std::shared_ptr<ScopeInfo> siplus_visitor::pushScope() {
+    auto scope = buildContext_.scopes.createScope(currentScope());
+    scopeStack_.push(scope);
+    return scope;
+}
+
+std::shared_ptr<ScopeInfo> siplus_visitor::popScope() {
+    auto scope = currentScope();
+    scopeStack_.pop();
+    return scope;
 }
 
 }

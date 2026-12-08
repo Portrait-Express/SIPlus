@@ -1,4 +1,5 @@
 #include "siplus/context.hxx"
+#include <memory>
 #include <siplus/siplus.hxx>
 #include <iostream>
 
@@ -70,19 +71,12 @@ int main() {
     Parser c;
 
     //Parse and build the template
-    text::TextConstructor constructor = c.get_interpolation(templateText);
-    
-    //Build an InvocationContext
-    auto data = c
-        .context()
-        .builder()
-        // SIPLUS_DEFINE_TYPE_INFO allows us to use make_data instead of 
-        // building a container by hand.
-        .use_default(make_data(person))
-        .build();
+    auto constructor = c.get_interpolation(templateText);
 
     //Invoke the template
-    std::string text = constructor.construct_with(data);
+    // SIPLUS_DEFINE_TYPE_INFO allows us to use make_data instead of 
+    // building a container by hand.
+    std::string text = constructor->construct(make_data(person));
 
     std::cout 
         << "Template: " << templateText << '\n'

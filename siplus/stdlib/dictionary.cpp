@@ -1,13 +1,18 @@
 #include "siplus/context.hxx"
 #include "siplus/stl/functions/dictionary.hxx"
+#include "siplus/csiplus.h"
+#include "siplus/error.h"
+#include "siplus/error.hxx"
 #include "siplus/range_iterator.hxx"
 #include "siplus/util.hxx"
+#include "../invocation_context.hxx"
 
 // Do not remove otherwise make_data in range_iterator cannot find type_info_for
 // for the pair result from the unordered_map::const_iterator.
 #include "siplus/stl/functions/pair.hxx" 
 
 #include "../util.hxx"
+#include <format>
 
 using namespace SIPLUS_NAMESPACE;
 
@@ -184,22 +189,15 @@ struct GroupFuncImpl : ValueRetriever {
     ) : items_(items), keySelector_(keySelector) {}
 
     UnknownDataTypeContainer retrieve(InvocationContext &value) const override {
+        UnknownDataTypeContainer keySelector = keySelector_->retrieve(value);
         auto items = items_->retrieve(value);
-        if(!items.is_iterable()) {
-            throw std::runtime_error{"Expected 'items' to be iterable."};
-        }
-
         auto iterator = items.iterate();
         auto dict = new DictionaryType::data_type{};
 
         while(iterator->more()) {
             iterator->next();
 
-            auto scope = wrap_scope(value.shared_from_this())
-                .use_default(iterator->current())
-                .build();
-
-            auto key = keySelector_->retrieve(*scope);
+            auto key = keySelector(value, { iterator->current() });
             auto it = dict->find(key);
             if(it == dict->end()) {
                 (*dict)[key] = make_data<types::ArrayType>({ iterator->current() });
@@ -223,28 +221,28 @@ struct ToDictFuncImpl : ValueRetriever {
     ) : items_(items), keySelector_(keySelector) {}
 
     UnknownDataTypeContainer retrieve(InvocationContext &value) const override {
+        auto keySelector = keySelector_->retrieve(value);
         auto items = items_->retrieve(value);
-        if(!items.is_iterable()) {
-            throw std::runtime_error{"Expected 'items' to be iterable."};
-        }
-
         auto iterator = items.iterate();
         auto dict = new DictionaryType::data_type{};
 
         while(iterator->more()) {
             iterator->next();
 
-            auto scope = wrap_scope(value.shared_from_this())
-                .use_default(iterator->current())
-                .build();
+            auto val = iterator->current();
+            auto key = keySelector(value, { val });
 
-            auto key = keySelector_->retrieve(*scope);
-
-            if(dict->find(key) != dict->end()) {
-                throw std::runtime_error{util::to_string("Key ", key, " already exists in dictionary.")};
+            if(dict->contains(key)) {
+                throw SIPlusException{
+                    SIPlusError::ERR,
+                    std::format(
+                        "Key '{}' already exists in dictionary.", 
+                        key.convert<types::StringType>().as<types::StringType>()
+                    )
+                };
             }
 
-            (*dict)[key] = iterator->current();
+            (*dict)[key] = val;
         }
 
         return make_data<DictionaryType>(dict);
@@ -295,7 +293,7 @@ DictionaryHasFunc::value(
     std::shared_ptr<ValueRetriever> parent, 
     std::vector<std::shared_ptr<ValueRetriever>> params
 ) const {
-    auto [dict, key] = util::get_parameters_first_parent<2>(parent, params);
+    auto [dict, key] = aggregateParameters<2>(parent, params);
     return detail::make_retriever<DictionaryHasFuncImpl>(dict, key);
 }
 
@@ -304,7 +302,7 @@ DictionaryGetFunc::value(
     std::shared_ptr<ValueRetriever> parent, 
     std::vector<std::shared_ptr<ValueRetriever>> params
 ) const {
-    auto [dict, key] = util::get_parameters_first_parent<2>(parent, params);
+    auto [dict, key] = aggregateParameters<2>(parent, params);
     return detail::make_retriever<DictionaryGetFuncImpl>(dict, key);
 }
 
@@ -313,7 +311,7 @@ DictionarySetFunc::value(
     std::shared_ptr<ValueRetriever> parent, 
     std::vector<std::shared_ptr<ValueRetriever>> params
 ) const {
-    auto [dict, key, value] = util::get_parameters_first_parent<3>(parent, params);
+    auto [dict, key, value] = aggregateParameters<3>(parent, params);
     return detail::make_retriever<DictionarySetFuncImpl>(dict, key, value);
 }
 
@@ -322,7 +320,7 @@ DictionaryRemoveFunc::value(
     std::shared_ptr<ValueRetriever> parent, 
     std::vector<std::shared_ptr<ValueRetriever>> params
 ) const {
-    auto [dict, key] = util::get_parameters_first_parent<2>(parent, params);
+    auto [dict, key] = aggregateParameters<2>(parent, params);
     return detail::make_retriever<DictionaryRemoveFuncImpl>(dict, key);
 }
 
@@ -331,7 +329,7 @@ DictionaryKeysFunc::value(
     std::shared_ptr<ValueRetriever> parent, 
     std::vector<std::shared_ptr<ValueRetriever>> params
 ) const {
-    auto [dict] = util::get_parameters_first_parent<1>(parent, params);
+    auto [dict] = aggregateParameters<1>(parent, params);
     return detail::make_retriever<DictionaryKeysFuncImpl>(dict);
 }
 
@@ -340,7 +338,7 @@ DictionaryValuesFunc::value(
     std::shared_ptr<ValueRetriever> parent, 
     std::vector<std::shared_ptr<ValueRetriever>> params
 ) const {
-    auto [dict] = util::get_parameters_first_parent<1>(parent, params);
+    auto [dict] = aggregateParameters<1>(parent, params);
     return detail::make_retriever<DictionaryValuesFuncImpl>(dict);
 }
 
@@ -349,7 +347,7 @@ GroupFunc::value(
     std::shared_ptr<ValueRetriever> parent, 
     std::vector<std::shared_ptr<ValueRetriever>> params
 ) const {
-    auto [items, keySelector] = util::get_parameters_first_parent<2>(parent, params);
+    auto [items, keySelector] = aggregateParameters<2>(parent, params);
     return detail::make_retriever<GroupFuncImpl>(items, keySelector);
 }
 
@@ -358,7 +356,7 @@ ToDictFunc::value(
     std::shared_ptr<ValueRetriever> parent, 
     std::vector<std::shared_ptr<ValueRetriever>> params
 ) const {
-    auto [items, keySelector] = util::get_parameters_first_parent<2>(parent, params);
+    auto [items, keySelector] = aggregateParameters<2>(parent, params);
     return detail::make_retriever<ToDictFuncImpl>(items, keySelector);
 }
 

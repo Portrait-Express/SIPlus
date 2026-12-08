@@ -71,55 +71,31 @@ SIPlusTypeInfo *langauge_info_type_new() {
     return info;
 }
 
+SIPlusParseOpts *make_siplus_parse_opts() {
+    return malloc(sizeof(SIPlusParseOpts));
+}
+
+void free_siplus_parse_opts(SIPlusParseOpts *ptr) {
+    free(ptr);
+}
+
 int main(int argc, char **argv) {
     int result;
     SIPlusParser *parser = siplus_parser_new();
-    SIPlusParseOpts *parseOpts = siplus_parse_opts_new();
-    SIPlusContext *context = 0;
-    SIPlusUnknownDataContainer *container = 0;
+    SIPlusParseOpts *parseOpts = make_siplus_parse_opts();
     SIPlusTypeInfo *typeInfo = langauge_info_type_new();
-    SIPlusInvocationContextBuilder *icb = 0;
-    SIPlusInvocationContext *ic = 0;
-    SIPlusTextConstructor *constructor = 0;
+    SIPlusTemplate *constructor = NULL;
     LanguageInfo *info = langauge_info_new("C");
+    SIPlusUnknownDataContainer *container = siplus_data_make(typeInfo, info, free);
     char *textResult = 0;
 
-    if((result = siplus_parser_context(&context, parser))) {
-        siplus_error_get(&textResult);
-        if(textResult) printf("Error getting context: %s\n", textResult);
-        goto cleanup;
-    }
-
-    if((result = siplus_parser_get_interpolation(&constructor, parser, "Hello, from { .name }", parseOpts))) {
+    if((result = siplus_parser_parse_template(&constructor, parser, "Hello, from { .name }", parseOpts))) {
         siplus_error_get(&textResult);
         if(textResult) printf("Error parsing: %s\n", textResult);
         goto cleanup;
     }
 
-    if((result = siplus_context_builder(&icb, context))) {
-        siplus_error_get(&textResult);
-        if(textResult) printf("Error preparing: %s\n", textResult);
-        goto cleanup;
-    }
-
-
-    container = siplus_data_make(typeInfo, info, free);
-    if((result = siplus_icbuilder_default(icb, container))) {
-        siplus_error_get(&textResult);
-        if(textResult) printf("Error preparing: %s\n", textResult);
-        goto cleanup;
-    } else {
-        siplus_data_delete(container);
-        container = 0;
-    }
-
-    if((result = siplus_icbuilder_build(&ic, icb)))  {
-        siplus_error_get(&textResult);
-        if(textResult) printf("Error preparing: %s\n", textResult);
-        goto cleanup;
-    }
-
-    if((result = siplus_text_construct(&textResult, constructor, ic))) {
+    if((result = siplus_template_construct(&textResult, constructor, container, 0, NULL))) {
         siplus_error_get(&textResult);
         if(textResult) printf("Error during invocation: %s\n", textResult);
         goto cleanup;
@@ -129,12 +105,11 @@ int main(int argc, char **argv) {
         
 cleanup:
     siplus_string_delete(textResult);
-    siplus_invocation_unref(ic);
-    siplus_icbuilder_delete(icb);
-    siplus_text_unref(constructor);
+    siplus_template_delete(constructor);
     siplus_type_unref(typeInfo);
-    siplus_context_unref(context);
-    siplus_parse_opts_delete(parseOpts);
+    free_siplus_parse_opts(parseOpts);
     siplus_parser_delete(parser);
+    siplus_data_delete(container);
+
     return result;
 }

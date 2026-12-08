@@ -14,11 +14,14 @@
 #include "siplus/stl/functions/typed_operator.hxx"
 
 #include <functional>
+#include <memory>
 
 using namespace SIPLUS_NAMESPACE;
 using namespace SIPLUS_NAMESPACE::stl;
 
 struct FindFunction : Function {
+    FindFunction() : Function("find") {}
+
     std::shared_ptr<ValueRetriever> value(
         std::shared_ptr<ValueRetriever> parent, 
         std::vector<std::shared_ptr<ValueRetriever>> parameters
@@ -26,6 +29,8 @@ struct FindFunction : Function {
 };
 
 struct FilterFunction : Function {
+    FilterFunction() : Function("filter") {}
+
     std::shared_ptr<ValueRetriever> value(
         std::shared_ptr<ValueRetriever> parent, 
         std::vector<std::shared_ptr<ValueRetriever>> parameters
@@ -37,46 +42,46 @@ void attach_stl(SIPlusParserContext& context) {
 
 
     //Misc
-    context.emplace_function<str_func>("str");
-    context.emplace_function<if_func>("if");
-    context.emplace_function<while_func>("while");
-    context.emplace_function<type_function>("type");
+    context.emplace_function<str_func>();
+    context.emplace_function<if_func>();
+    context.emplace_function<while_func>();
+    context.emplace_function<type_function>();
 
     //Set functions
-    context.emplace_function<set_new_func>("set_new");
-    context.emplace_function<set_add_func>("set_add");
-    context.emplace_function<set_has_func>("set_has");
+    context.emplace_function<set_new_func>();
+    context.emplace_function<set_add_func>();
+    context.emplace_function<set_has_func>();
 
     //Dictionary functions
-    context.emplace_function<ToDictFunc>("toDict");
-    context.emplace_function<GroupFunc>("groupBy");
-    context.emplace_function<DictionaryNewFunction>("dict_new");
-    context.emplace_function<DictionaryHasFunc>    ("dict_has");
-    context.emplace_function<DictionaryGetFunc>    ("dict_get");
-    context.emplace_function<DictionarySetFunc>    ("dict_set");
-    context.emplace_function<DictionaryRemoveFunc> ("dict_remove");
-    context.emplace_function<DictionaryKeysFunc>   ("dict_keys");
-    context.emplace_function<DictionaryValuesFunc> ("dict_values");
+    context.emplace_function<ToDictFunc>();
+    context.emplace_function<GroupFunc>();
+    context.emplace_function<DictionaryNewFunction>();
+    context.emplace_function<DictionaryHasFunc>    ();
+    context.emplace_function<DictionaryGetFunc>    ();
+    context.emplace_function<DictionarySetFunc>    ();
+    context.emplace_function<DictionaryRemoveFunc> ();
+    context.emplace_function<DictionaryKeysFunc>   ();
+    context.emplace_function<DictionaryValuesFunc> ();
 
     //Pair functions
-    context.emplace_function<PairFunction>("pair");
+    context.emplace_function<PairFunction>();
 
     //Iterator-related
-    context.emplace_function<map_func>("map");
-    context.emplace_function<length_func>("length");
-    context.emplace_function<join_func>("join");
-    context.emplace_function<contains_func>("contains");
-    context.emplace_function<each_func>("each");
-    context.emplace_function<all_func>("all");
-    context.emplace_function<any_func>("any");
-    context.emplace_function<sort_func>("sort");
-    context.emplace_function<FindFunction>("find");
-    context.emplace_function<FilterFunction>("filter");
-    context.emplace_function<UniqueFunction>("unique");
-    context.emplace_function<FlatFunction>("flat");
-    context.emplace_function<ConcatFunction>("concat");
-    context.emplace_function<FirstFunction>("first");
-    context.emplace_function<LastFunction>("last");
+    context.emplace_function<map_func>();
+    context.emplace_function<length_func>();
+    context.emplace_function<join_func>();
+    context.emplace_function<contains_func>();
+    context.emplace_function<each_func>();
+    context.emplace_function<all_func>();
+    context.emplace_function<any_func>();
+    context.emplace_function<sort_func>();
+    context.emplace_function<FindFunction>();
+    context.emplace_function<FilterFunction>();
+    context.emplace_function<UniqueFunction>();
+    context.emplace_function<FlatFunction>();
+    context.emplace_function<ConcatFunction>();
+    context.emplace_function<FirstFunction>();
+    context.emplace_function<LastFunction>();
 
     //Boolean logic
     using binary_bool_func = typed_binary_operator_function<types::BoolType, types::BoolType>;
@@ -86,31 +91,31 @@ void attach_stl(SIPlusParserContext& context) {
     context.emplace_function<binary_bool_func>("xor", std::not_equal_to<bool>());
     context.emplace_function<unary_bool_func>("not", std::logical_not<bool>());
 
-    context.emplace_function<rand_func>("rand");
-    context.emplace_function<rand_str_func>("randstr");
+    context.emplace_function<rand_func>();
+    context.emplace_function<rand_str_func>();
 
-    context.emplace_function<AddFunction>("add");
-    context.emplace_function<SubtractFunction>("sub");
-    context.emplace_function<MultiplyFunction>("mul");
-    context.emplace_function<DivideFunction>("div");
+    context.emplace_function<AddFunction>();
+    context.emplace_function<SubtractFunction>();
+    context.emplace_function<MultiplyFunction>();
+    context.emplace_function<DivideFunction>();
 
     //Comparison
-    context.emplace_function<CompareFunction>("cmp");
-    context.emplace_function<EqualsFunction>("eq");
-    context.emplace_function<LessThanFunction>("lt");
-    context.emplace_function<GreaterThanFunction>("gt");
-    context.emplace_function<LessThanEqualFunction>("lte");
-    context.emplace_function<GreaterThanEqualFunction>("gte");
+    context.emplace_function<CompareFunction>();
+    context.emplace_function<EqualsFunction>();
+    context.emplace_function<LessThanFunction>();
+    context.emplace_function<GreaterThanFunction>();
+    context.emplace_function<LessThanEqualFunction>();
+    context.emplace_function<GreaterThanEqualFunction>();
 
     //Text Editing
-    context.emplace_function<replace_function>("replace");
-    context.emplace_function<pad_end_function>("padEnd");
-    context.emplace_function<pad_start_function>("padStart");
-    context.emplace_function<trim_function>("trim");
-    context.emplace_function<upper_function>("upper");
-    context.emplace_function<lower_function>("lower");
-    context.emplace_function<split_function>("split");
-    context.emplace_function<substr_function>("substr");
+    context.emplace_function<replace_function>();
+    context.emplace_function<pad_end_function>();
+    context.emplace_function<pad_start_function>();
+    context.emplace_function<trim_function>();
+    context.emplace_function<upper_function>();
+    context.emplace_function<lower_function>();
+    context.emplace_function<split_function>();
+    context.emplace_function<substr_function>();
 }
 
 struct FindFunctionImpl : ValueRetriever {
@@ -128,17 +133,15 @@ private:
 
 UnknownDataTypeContainer FindFunctionImpl::retrieve(InvocationContext& value) const {
     auto list = list_->retrieve(value);
+    auto test = test_->retrieve(value);
+
     auto iterator = list.iterate();
 
     while(iterator->more()) {
         iterator->next();
 
         auto val = iterator->current();
-        auto scope = wrap_scope(value.shared_from_this())
-            .use_default(val)
-            .build();
-
-        auto result = test_->retrieve(*scope);
+        auto result = test(value,{ val });
 
         if(result.convert<types::BoolType>().as<types::BoolType>()) {
             return val;
@@ -153,7 +156,7 @@ FindFunction::value(
     std::shared_ptr<ValueRetriever> parent, 
     std::vector<std::shared_ptr<ValueRetriever>> parameters
 ) const {
-    auto [list, test] = util::get_parameters_first_parent<2>(parent, parameters);
+    auto [list, test] = util::get_parameters_first_parent<2>("find", parent, parameters);
     return std::make_shared<FindFunctionImpl>(list, test);
 }
 
@@ -173,32 +176,29 @@ private:
 };
 
 UnknownDataTypeContainer FilterFunctionImpl::retrieve(InvocationContext& value) const {
-    auto ret = make_data<types::ArrayType>(std::vector<UnknownDataTypeContainer>{});
+    auto ret = std::make_unique<types::ArrayType::data_type>();
     auto list = list_->retrieve(value);
+    auto test = test_->retrieve(value);
     auto iterator = list.iterate();
 
     while(iterator->more()) {
         iterator->next();
 
         auto val = iterator->current();
-        auto scope = wrap_scope(value.shared_from_this())
-            .use_default(val)
-            .build();
-
-        auto result = test_->retrieve(*scope);
+        auto result = test(value, { val });
 
         if(result.convert<types::BoolType>().as<types::BoolType>()) {
-            ret.as<types::ArrayType>().emplace_back(val);
+            ret->emplace_back(val);
         }
     }
 
-    return ret;
+    return make_data<types::ArrayType>(ret.release());
 }
 
 std::shared_ptr<ValueRetriever> FilterFunction::value(
     std::shared_ptr<ValueRetriever> parent, 
     std::vector<std::shared_ptr<ValueRetriever>> parameters
 ) const {
-    auto [list, test] = util::get_parameters_first_parent<2>(parent, parameters);
+    auto [list, test] = util::get_parameters_first_parent<2>("filter", parent, parameters);
     return std::make_shared<FilterFunctionImpl>(list, test);
 }

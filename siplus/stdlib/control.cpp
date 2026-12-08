@@ -74,7 +74,7 @@ if_func::value(
     std::shared_ptr<ValueRetriever> parent,
     std::vector<std::shared_ptr<ValueRetriever>> parameters
 ) const {
-    auto [cond, t, f] = util::get_parameters_first_parent<3>(parent, parameters);
+    auto [cond, t, f] = aggregateParameters<3>(parent, parameters);
     return std::make_shared<if_impl>(cond, t, f);
 }
 
@@ -83,7 +83,7 @@ while_func::value(
     std::shared_ptr<ValueRetriever> parent,
     std::vector<std::shared_ptr<ValueRetriever>> parameters
 ) const {
-    auto [cond, body] = util::get_parameters_first_parent<2>(parent, parameters);
+    auto [cond, body] = aggregateParameters<2>(parent, parameters);
     return std::make_shared<while_impl>(cond, body);
 }
 

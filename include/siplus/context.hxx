@@ -1,10 +1,11 @@
 #pragma once
+#include "siplus/error.hxx"
+#include <vector>
 #ifndef INCLUDE_SIPLUS_TEXT_CONTEXT_HXX_
 #define INCLUDE_SIPLUS_TEXT_CONTEXT_HXX_
 
 #include <concepts>
 #include <functional>
-#include <list>
 #include <memory>
 #include <optional>
 #include <string>
@@ -100,13 +101,20 @@ template<typename Type>
 concept type_descriptor = std::same_as<Type, const TypeInfoDescriptor*>;
 
 template<typename Type>
-concept simple_value_retrievable_type = requires(const Type a) {
+concept HasTypeDescriptor = requires(const Type a) {
     Type::descriptor;
     requires std::same_as<decltype(Type::descriptor), const TypeInfoDescriptor *const>;
+};
 
+template<typename Type>
+concept TypeIsConstructible = requires(const Type a) {
     { Type{} } -> std::same_as<Type>;
-    { std::declval<typename Type::data_type>() } -> True;
 } && std::is_base_of_v<TypeInfo, Type>;
+
+template<typename Type>
+concept simple_value_retrievable_type = requires(const Type a) {
+    { std::declval<typename Type::data_type>() } -> True;
+} && TypeIsConstructible<Type> && HasTypeDescriptor<Type>;
 
 
 /**
@@ -295,6 +303,45 @@ const UnaryOperatorTypeExtension* make_conversion_descriptor() {
     return make_conversion_descriptor(T::descriptor);
 }
 
+struct CallableTypeExtensionImpl;
+
+/**
+ * struct UnaryOperatorTypeExtension - Base Type Extension Type for a unary
+ * operator, such as `not` or conversion operators
+ */
+struct CallableTypeExtension : TypeExtension<
+    UnknownDataTypeContainer, 
+    UnknownDataTypeContainer,
+    InvocationContext&,
+    std::vector<UnknownDataTypeContainer>
+> {
+    using impl_type = CallableTypeExtensionImpl;
+    CallableTypeExtension() : TypeExtension("Callable") {}
+};
+
+struct CallableTypeExtensionImpl : TypeExtensionImpl<
+    UnknownDataTypeContainer, 
+    UnknownDataTypeContainer,
+    InvocationContext&,
+    std::vector<UnknownDataTypeContainer>
+> {
+    CallableTypeExtensionImpl(const CallableTypeExtension *descriptor) 
+        : TypeExtensionImpl(descriptor) {}
+
+    /**
+     * @brief Perform the operation.
+     *
+     * @param[in] thisValue "This" value, this will always be the value with 
+     * the TypeInfo that this extension is registered on.
+     *
+     * @return Result of the operation
+     */
+    virtual UnknownDataTypeContainer invoke(
+        UnknownDataTypeContainer thisVal,
+        InvocationContext& context,
+        std::vector<UnknownDataTypeContainer> arguments
+    ) const override = 0;
+};
 
 
 
@@ -335,6 +382,13 @@ public:
      * If not implemented, the data pointer will be used as the hash value.
      */
     static UnaryOperatorTypeExtension const *const Hashable;
+
+    /** 
+     * Descriptor for 'Hashable' 
+     *
+     * If not implemented, the data pointer will be used as the hash value.
+     */
+    static CallableTypeExtension const *const Callable;
 
     /**
      * @brief Returns the name of this type. Type equality is determined by 
@@ -591,6 +645,26 @@ struct SIPLUS_EXPORT ArrayType : public TypeInfo {
 };
 
 
+
+/**
+ * @brief A type for functions that were defined in the template. These have one accessible 
+ * property, 'name' which contains the name of the function when it was declared.
+ *
+ * Extensions:
+ * - Converter[string]
+ */
+struct SIPLUS_EXPORT FunctionType : public TypeInfo {
+    static const TypeInfoDescriptor *const descriptor;
+
+    FunctionType();
+
+    UnknownDataTypeContainer access(
+        const UnknownDataTypeContainer &data, 
+        const std::string &name
+    ) const override;
+};
+
+
 } /* types */
 
 
@@ -779,6 +853,18 @@ struct SIPLUS_EXPORT UnknownDataTypeContainer {
      */
     UnknownDataTypeContainer operator&&(const UnknownDataTypeContainer& other) const;
 
+    UnknownDataTypeContainer operator()(InvocationContext& context, std::vector<UnknownDataTypeContainer> arguments) const {
+        auto callable = type->get_extension(TypeInfo::Callable);
+        if(!callable) {
+            throw SIPlusException{
+                SIPlusError::ERR_ARGUMENTS_INVALID,
+                std::format("Variable of type '{}' is not Callable", type->name())
+            };
+        }
+
+        return callable->invoke(*this, context, arguments);
+    }
+
 /** These are useful if we can make it work, but make_data is not available here.
  * We can use these later if we are able 
 
@@ -816,7 +902,7 @@ bool operator(T&& value) { \
      * @tparam T The type to check if this object is an instance of.
      * @return True if this object is an instance of T.
      */
-    template<simple_value_retrievable_type T>
+    template<HasTypeDescriptor T>
     bool is() const {
         return is(T::descriptor);
     }
@@ -839,6 +925,11 @@ bool operator(T&& value) { \
     template<simple_value_retrievable_type T>
     constexpr T::data_type& as() const {
         return *reinterpret_cast<T::data_type*>(ptr);
+    }
+
+    template<typename T>
+    constexpr T& as() const {
+        return *reinterpret_cast<T*>(ptr);
     }
 
     /**
@@ -1130,6 +1221,10 @@ public:
  */
 class SIPLUS_EXPORT Function {
 public:
+    Function(std::string name) : name(name) {}
+
+    const std::string name;
+
     /**
      * @brief Get the ValueRetriever for an invocation of a function.
      *
@@ -1146,10 +1241,37 @@ public:
         std::vector<std::shared_ptr<ValueRetriever>> parameters
     ) const = 0;
 
+    /** @brief Returns a set number of parameters, using 'parent' as the first parameter if 
+     * it is not `nullptr`.
+     *
+     * @code
+     * auto [first, second] = aggregateParameters<2>(parent, parameters);
+     * @endcode
+     *
+     * @tparam N The number of parameters you expect.
+     * @tparam NO The number of optional parameters that can be specified after the last parameter.
+     * @param[in] parent The parent passed to Function::value
+     * @param[in] parameters The parameters passed to Function::value
+     */
+    template<size_t N, size_t NO = 0, typename T>
+    auto constexpr aggregateParameters(
+        const T& parent,
+        const std::vector<T>& params
+    ) const {
+        return util::get_parameters_first_parent<N, NO, T>(name, parent, params);
+    }
+
     virtual ~Function() = default;
 };
 
 
+/**
+ * struct InvocationContextStorage - This is an internal type used to actually store information
+ * regarding variables, functions, and other data.
+ *
+ * This is forward declared here, and properly used later in the internal source code.
+ */
+struct InvocationContextStorage;
 
 /**
  * struct InvocationContext - Represents a context for a single invocation of a template.
@@ -1159,210 +1281,18 @@ public:
  */
 struct SIPLUS_EXPORT InvocationContext : public std::enable_shared_from_this<InvocationContext> {
     /**
-     * @brief Get the default data (The data at '.')
+     * @brief Get the default data (The data at '$').
      *
      * @return Data container
      */
-    virtual UnknownDataTypeContainer default_data() const;
+    virtual UnknownDataTypeContainer defaultData() const = 0;
 
-    /**
-     * @brief Checks if a variable is defined.
-     *
-     * @param[in] key The name of the variable
-     * @return true if the variable is defined.
-     */
-    virtual bool variable_defined(std::string key) const = 0;
-
-    /**
-     * @brief Get the value of a variable.
-     *
-     * @param[in] key The variable name
-     * @return The data in the variable
-     */
-    virtual const UnknownDataTypeContainer variable(std::string key) const = 0;
-
-    /**
-     * @brief Set a variable's value. Using this as a side-effect is highly 
-     * discouraged.
-     *
-     * @param[in] key The variable name
-     * @param[in] val The value
-     */
-    virtual void set_variable(std::string key, const UnknownDataTypeContainer& val) = 0;
+    virtual const InvocationContextStorage* storage() const = 0;
+    virtual InvocationContextStorage* storage() = 0;
 
     virtual ~InvocationContext() = default;
 };
 
-
-
-/**
- * struct InvocationContextWrapperBuilder - Builder class for `InvocationContextWrapper`
- */
-struct SIPLUS_EXPORT InvocationContextWrapperBuilder {
-    InvocationContextWrapperBuilder(std::shared_ptr<InvocationContext> context) : parent_(context) { }
-
-    InvocationContextWrapperBuilder& use_default(UnknownDataTypeContainer val);
-    InvocationContextWrapperBuilder& with(std::string name, UnknownDataTypeContainer val);
-    std::shared_ptr<InvocationContext> build();
-
-private:
-    std::shared_ptr<InvocationContext> parent_;
-    std::unordered_map<std::string, UnknownDataTypeContainer> variables_;
-};
-
-
-
-SIPLUS_EXPORT InvocationContextWrapperBuilder wrap_scope(std::shared_ptr<InvocationContext> context);
-
-
-
-/**
- * struct InvocationContextWrapper - Wraps another InvocationContext to hold new data, 
- * while still accessing prior data.
- *
- * Implementation for scopes. Wrapping an InvocationContext effectively creates a new scope.
- */
-struct SIPLUS_EXPORT InvocationContextWrapper : InvocationContext {
-    friend struct InvocationContextWrapperBuilder;
-
-    InvocationContextWrapper(std::shared_ptr<InvocationContext> parent) : parent_(parent) {}
-    virtual bool variable_defined(std::string key) const override;
-    virtual const UnknownDataTypeContainer variable(std::string key) const override;
-    virtual void set_variable(std::string key, const UnknownDataTypeContainer& value) override;
-private:
-    std::shared_ptr<InvocationContext> parent_;
-    std::unordered_map<std::string, UnknownDataTypeContainer> variables_;
-};
-
-
-
-/**
- * struct ContextInvocationContextBuilder - Builder class for a root `InvocationContext`
- */
-struct SIPLUS_EXPORT ContextInvocationContextBuilder {
-    friend class SIPlusParserContext;
-
-    /**
-     * @brief Set the default data for this invocation. The data accessible at `$0` or `.`.
-     * Calling `with("0", data)`, is an equivalent call, but prefer this.
-     *
-     * @param data The data to use
-     */
-    ContextInvocationContextBuilder& use_default(UnknownDataTypeContainer data);
-
-    /**
-     * @brief Add an additional variable accessible at `$name`
-     *
-     * @param name The name of the variable to add
-     * @param data The data to use at the variable
-     */
-    ContextInvocationContextBuilder& with(std::string name, UnknownDataTypeContainer data);
-
-    /**
-     * @brief Return the build `InvocationContext`
-     */
-    std::shared_ptr<InvocationContext> build() const;
-
-private:
-    ContextInvocationContextBuilder(std::shared_ptr<const SIPlusParserContext> context) : context_(context) {}
-
-    std::shared_ptr<const SIPlusParserContext> context_;
-    std::unordered_map<std::string, UnknownDataTypeContainer> variables_;
-};
-
-
-
-struct SIPLUS_EXPORT VariableOpts {
-    bool is_persist:1 = false;
-    bool is_const:1 = false;
-};
-
-struct SIPLUS_EXPORT VariableRetriever : public ValueRetriever {
-    virtual bool is_persist() const = 0;
-    virtual bool is_const() const = 0;
-    virtual std::string name() const = 0;
-
-    virtual void set_value(InvocationContext& context, UnknownDataTypeContainer value) = 0;
-};
-
-
-
-/**
- * struct BuildContext - This is used internally only, it likely should not be in the public headers.
- */
-struct SIPLUS_EXPORT BuildContext : public std::enable_shared_from_this<BuildContext> {
-    BuildContext() = default;
-    BuildContext(const BuildContext& other) = delete;
-    BuildContext(BuildContext&& other) = default;
-    explicit BuildContext(std::shared_ptr<BuildContext> parent) : parent_(parent) {}
-    ~BuildContext() = default;
-
-    BuildContext& operator=(const BuildContext& other) = delete;
-    BuildContext& operator=(BuildContext&& other) = default;
-
-    /**
-     * @brief Returns true if the specified variable is declared in the current scope 
-     * (including parent scopes)
-     *
-     * @param name the name of the variable
-     * @return `true` if declared, `false` otherwise
-     */
-    bool has_variable(std::string name);
-
-    /**
-     * @brief Get a `VariableRetriever` by name.
-     *
-     * @param name The name of the variable.
-     * @param declare If set to `true` this will declare the variable in the 
-     * current scope, if not defined.
-     */
-    std::shared_ptr<VariableRetriever> get_variable(std::string name);
-
-    /**
-     * @brief Declare a variable in the current scope
-     *
-     * @param name The name of the variable.
-     * @param opts The options of the variable.
-     * @return The created variable
-     */
-    std::shared_ptr<VariableRetriever> declare_variable(
-        std::string name, 
-        const VariableOpts& opts
-    );
-
-    bool has_function(const std::string& name);
-    Function& function(const std::string& name);
-
-    template<typename T, typename... Ts>
-    void emplace_function(const std::string& name, Ts&&... args) {
-        if(has_function(name)) {
-            throw std::runtime_error{util::to_string("Function '@", name, "' already defined")};
-        }
-
-        functions_[name] = std::make_unique<T>(std::forward<Ts>(args)...);
-    }
-
-private:
-    std::shared_ptr<BuildContext> parent_;
-    std::unordered_map<std::string, std::shared_ptr<VariableRetriever>> variables_;
-    std::unordered_map<std::string, std::unique_ptr<Function>> functions_;
-};
-
-
-
-/**
- * @brief Make a root build context
- *
- * @param opts The parser options
- */
-std::shared_ptr<BuildContext> SIPLUS_EXPORT make_build_context(const std::vector<std::string>& opts);
-
-/**
- * @brief Make a scoped build context
- *
- * @param parent The parent build context
- */
-std::shared_ptr<BuildContext> SIPLUS_EXPORT make_build_context(std::shared_ptr<BuildContext> parent);
 
 
 
@@ -1381,19 +1311,12 @@ public:
      */
     Function& function(const std::string& name) const;
 
-    void emplace_function(std::string name, std::shared_ptr<Function> function);
-
-    /**
-     * @brief Create a builder to make an `InvocationContext`
-     *
-     * @return A builder object
-     */
-    ContextInvocationContextBuilder builder() const;
+    void emplace_function(std::shared_ptr<Function> function);
 
     template<typename T, typename ...Ts, typename = std::enable_if_t<std::is_base_of_v<Function, T>>>
-    std::shared_ptr<T> emplace_function(std::string name, Ts&&... args) {
+    std::shared_ptr<T> emplace_function(Ts&&... args) {
         auto function = std::make_shared<T>(std::forward<Ts>(args)...);
-        emplace_function(name, function);
+        emplace_function(function);
         return function;
     }
 
@@ -1422,6 +1345,43 @@ inline std::tuple<UnknownDataTypeContainer, UnknownDataTypeContainer> resolve_lh
         isLhs ? other : thisValue
     };
 }
+
+using Extras = std::unordered_map<std::string, UnknownDataTypeContainer>;
+
+class SIPLUS_EXPORT Expression {
+public:
+    /**
+     * @brief Invoke this template with a new InvocationContext
+     *
+     * @param[in] defaultData The default data at '$' to use.
+     * @param[in] extra Extra global values to use that were passed in parse opts.
+     */
+    virtual UnknownDataTypeContainer invoke(
+        UnknownDataTypeContainer defaultData = {}, 
+        const Extras& extra = {}
+    ) const = 0;
+
+    virtual ~Expression() = default;
+};
+
+/**
+ * @brief An object representing a string template.
+ */
+class SIPLUS_EXPORT Template {
+public:
+    /**
+     * @brief Invoke this template with a new InvocationContext
+     *
+     * @param[in] defaultData The default data at '$' to use.
+     * @param[in] extra Extra global values to use that were passed in parse opts.
+     */
+    virtual std::string construct(
+        UnknownDataTypeContainer defaultData = {}, 
+        const Extras& extra = {}
+    ) const = 0;
+
+    virtual ~Template() = default;
+};
 
 } /* SIPLUS_NAMESPACE */
 

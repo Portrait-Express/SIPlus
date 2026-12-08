@@ -11,6 +11,7 @@ namespace SIPLUS_NAMESPACE {
 namespace stl {
 
 struct SIPLUS_EXPORT AddFunction : Function {
+    AddFunction() : Function("add") {}
 
     std::shared_ptr<ValueRetriever> value(
         std::shared_ptr<ValueRetriever> parent,
@@ -19,6 +20,7 @@ struct SIPLUS_EXPORT AddFunction : Function {
 };
 
 struct SIPLUS_EXPORT SubtractFunction : Function {
+    SubtractFunction() : Function("sub") {}
 
     std::shared_ptr<ValueRetriever> value(
         std::shared_ptr<ValueRetriever> parent,
@@ -27,6 +29,7 @@ struct SIPLUS_EXPORT SubtractFunction : Function {
 };
 
 struct SIPLUS_EXPORT MultiplyFunction : Function {
+    MultiplyFunction() : Function("mul") {}
 
     std::shared_ptr<ValueRetriever> value(
         std::shared_ptr<ValueRetriever> parent,
@@ -35,6 +38,8 @@ struct SIPLUS_EXPORT MultiplyFunction : Function {
 };
 
 struct SIPLUS_EXPORT DivideFunction : Function {
+    DivideFunction() : Function("div") {}
+
     std::shared_ptr<ValueRetriever> value(
         std::shared_ptr<ValueRetriever> parent,
         std::vector<std::shared_ptr<ValueRetriever>> parameters

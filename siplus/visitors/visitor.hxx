@@ -25,20 +25,20 @@ protected:
     std::any aggregateResult(std::any oldValue, std::any newValue) override;
 
 public:
-    template<typename T> requires std::is_base_of_v<antlr4::ParserRuleContext, T> 
-    NodeResultType<T>::result_type visit(T* ctx) {
-        auto result = ctx->accept(this);
-        std::type_index type = typeid(typename NodeResultType<T>::result_type);
+    // template<typename T> requires std::is_base_of_v<antlr4::ParserRuleContext, T> 
+    // NodeResultType<T>::result_type visit(T* ctx) {
+    //     auto result = ctx->accept(this);
+    //     std::type_index type = typeid(typename NodeResultType<T>::result_type);
 
-        if(result.type() != type) {
-            throw std::runtime_error{util::to_string(
-                "Value returned from visiting ", typeid(T).name(), " was not the expected type. ",
-                "Expecting ", type.name(), " but got ", result.type().name()
-            )};
-        }
+    //     if(result.type() != type) {
+    //         throw std::runtime_error{util::to_string(
+    //             "Value returned from visiting ", typeid(T).name(), " was not the expected type. ",
+    //             "Expecting ", type.name(), " but got ", result.type().name()
+    //         )};
+    //     }
 
-        return std::any_cast<typename NodeResultType<T>::result_type>(result);
-    }
+    //     return std::any_cast<typename NodeResultType<T>::result_type>(result);
+    // }
 };
 
 }

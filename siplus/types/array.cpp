@@ -1,4 +1,5 @@
 #include "siplus/context.hxx"
+#include "siplus/error.hxx"
 #include "siplus/range_iterator.hxx"
 #include "siplus/util.hxx"
 
@@ -26,7 +27,8 @@ struct ArrayEqualsImpl : BinaryOperatorTypeExtensionImpl {
 
         while(true) {
             if(iterCountGuard > 200000) {
-                throw std::runtime_error{
+                throw SIPlusException{
+                    SIPlusError::INVOKE_ERROR,
                     "ArrayType Equatable ran >200000 times. Assuming infinite loop."
                 };
             }
@@ -53,7 +55,10 @@ struct ArrayEqualsImpl : BinaryOperatorTypeExtensionImpl {
             }
         }
 
-        throw std::runtime_error{"unreachable (ArrayEqualsImpl::invoke)"};
+        throw SIPlusException{
+            SIPlusError::ERR_INTERNAL,
+            "unreachable (ArrayEqualsImpl::invoke)"
+        };
     }
 };
 
@@ -112,9 +117,12 @@ UnknownDataTypeContainer ArrayType::index(
     auto index = indexValue.convert<IntegerType>().as<IntegerType>();
 
     if(index < 0 || index >= arr.size()) {
-        throw std::runtime_error{util::to_string(
-            "Index ", index, " out of range for array (size: ", arr.size(), ")"
-        )};
+        throw SIPlusException{
+            SIPlusError::INVOKE_ERROR,
+            util::to_string(
+                "Index ", index, " out of range for array (size: ", arr.size(), ")"
+            )
+        };
     }
 
     return value.as<ArrayType>()[index];

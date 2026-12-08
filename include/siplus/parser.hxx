@@ -1,5 +1,4 @@
 #pragma once
-#include "siplus/text/constructor.hxx"
 #ifndef INCLUDE_SIPLUS_PARSER_HXX_
 #define INCLUDE_SIPLUS_PARSER_HXX_
 
@@ -52,7 +51,7 @@ public:
      *
      * @param[in] text The template text
      */
-    text::TextConstructor get_interpolation(const std::string& text) const;
+    std::unique_ptr<Template> get_interpolation(const std::string& text) const;
 
     /**
      * @brief Get a text interpolation constructor.
@@ -60,14 +59,14 @@ public:
      * @param[in] text The template text
      * @param[in] opts Parse options
      */
-    text::TextConstructor get_interpolation(const std::string& text, const ParseOpts& opts) const;
+    std::unique_ptr<Template> get_interpolation(const std::string& text, const ParseOpts& opts) const;
 
     /**
      * @brief Get an expression value retriever. Called with default options.
      *
      * @param[in] expression The expression 
      */
-    std::shared_ptr<ValueRetriever> get_expression(const std::string& expression) const;
+    std::unique_ptr<Expression> get_expression(const std::string& expression) const;
 
     /**
      * @brief Get an expression value retriever.
@@ -75,7 +74,7 @@ public:
      * @param[in] expression The expression 
      * @param[in] opts The parse options
      */
-    std::shared_ptr<ValueRetriever> get_expression(const std::string& expression, const ParseOpts& opts) const;
+    std::unique_ptr<Expression> get_expression(const std::string& expression, const ParseOpts& opts) const;
 
 
     /**

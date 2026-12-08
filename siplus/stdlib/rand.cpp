@@ -56,7 +56,7 @@ std::shared_ptr<ValueRetriever> rand_func::value(
     std::shared_ptr<ValueRetriever> parent, 
     std::vector<std::shared_ptr<ValueRetriever>> parameters
 ) const {
-    auto [begin, end] = util::get_parameters_first_parent<0, 2>(parent, parameters);
+    auto [begin, end] = aggregateParameters<0, 2>(parent, parameters);
 
     if(begin && !end) {
         throw std::runtime_error{"Must specify both begin and end, only begin was specified"};
@@ -90,7 +90,7 @@ std::shared_ptr<ValueRetriever> rand_str_func::value(
     std::shared_ptr<ValueRetriever> parent, 
     std::vector<std::shared_ptr<ValueRetriever>> parameters
 ) const {
-    auto [ characters, length ] = util::get_parameters_first_parent<2>(parent, parameters);
+    auto [ characters, length ] = aggregateParameters<2>(parent, parameters);
     return std::make_shared<rand_str_impl>(characters, length);
 }
 

@@ -4,14 +4,15 @@
 #include "DFA.h"
 #include "Recognizer.h"
 
+#include "scope.hxx"
 #include "siplus/context.hxx"
 #include "siplus/parser.hxx"
-#include "siplus/text/constructor.hxx"
 
 #include "generated/StringInterpolatorLexer.h"
 #include "generated/StringInterpolatorParser.h"
-#include "visitors/block_contents_visitor.hxx"
+#include "text.hxx"
 #include "visitors/siplus_visitor.hxx"
+#include "invocation_context.hxx"
 #include "parser_impl.hxx"
 
 #include <sstream>
@@ -100,22 +101,81 @@ void ErrorListener::reportContextSensitivity(
 
 }
 
-/**
- * struct NewScopeValueRetriever - Wraps the passed scope in a new scope to avoid variable propagation.
- */
-struct NewScopeValueRetriever : ValueRetriever {
-    NewScopeValueRetriever(std::shared_ptr<ValueRetriever> expr) : expr_(expr) {}
+std::shared_ptr<InvocationContext> makeContext(
+    const std::shared_ptr<ScopeInfo>& rootScope,
+    const UnknownDataTypeContainer& defaultData, 
+    const Extras& extra
+) {
+    auto context = std::make_shared<InvocationContextImpl>(nullptr, rootScope, defaultData);
 
-    UnknownDataTypeContainer retrieve(InvocationContext &value) const override {
-        auto wrapped = wrap_scope(value.shared_from_this()).build();
-        return expr_->retrieve(*wrapped);
+    for(auto [k, v] : extra) {
+        auto var = rootScope->getVariable(k);
+        if(!var) { continue; }
+
+        var->set_value(*context, v);
     }
 
-private:
-    std::shared_ptr<ValueRetriever> expr_;
-};
+    return context;
+}
 
-} /* anonymous */
+/**
+ * @brief Implementation class for an `Expression`.
+ */
+class ExpressionImpl : public Expression {
+public:
+    ExpressionImpl(
+        std::shared_ptr<ScopeInfo> rootScope,
+        std::shared_ptr<ValueRetriever> retriever
+    ) : rootScope_(rootScope), retriever_(retriever) {}
+
+    UnknownDataTypeContainer invoke(
+        UnknownDataTypeContainer defaultData, 
+        const Extras& extra
+    ) const override;
+
+private:
+    std::shared_ptr<ScopeInfo> rootScope_;
+    std::shared_ptr<ValueRetriever> retriever_;
+};
+    
+UnknownDataTypeContainer ExpressionImpl::invoke(
+    UnknownDataTypeContainer defaultData, 
+    const Extras& extra
+) const {
+    auto context = makeContext(rootScope_, defaultData, extra);
+    return retriever_->retrieve(*context);
+}
+
+/**
+ * @brief Implementation class for a `Template`.
+ */
+class TemplateImpl : public Template {
+public:
+    TemplateImpl(
+        std::shared_ptr<ScopeInfo> rootScope,
+        std::unique_ptr<text::TextConstructor> constructor
+    ) : rootScope_(rootScope), constructor_(std::move(constructor)) {}
+
+    std::string construct(
+        UnknownDataTypeContainer defaultData, 
+        const Extras& extra
+    ) const override;
+
+private:
+    std::shared_ptr<ScopeInfo> rootScope_;
+    std::unique_ptr<text::TextConstructor> constructor_;
+};
+    
+std::string TemplateImpl::construct(
+    UnknownDataTypeContainer defaultData, 
+    const Extras& extra
+) const {
+    auto context = makeContext(rootScope_, defaultData, extra);
+    return constructor_->construct(*context);
+}
+
+} /* namespace anonymous */
+
 
 Parser::Parser() {
     impl_ = std::make_unique<ParserImpl>();
@@ -126,19 +186,19 @@ Parser::~Parser() {
     //is destroyed.
 } 
 
-text::TextConstructor Parser::get_interpolation(const std::string& text) const {
+std::unique_ptr<Template> Parser::get_interpolation(const std::string& text) const {
     return impl_->get_interpolation(text, ParseOpts{});
 }
 
-text::TextConstructor Parser::get_interpolation(const std::string& text, const ParseOpts& opts) const {
+std::unique_ptr<Template> Parser::get_interpolation(const std::string& text, const ParseOpts& opts) const {
     return impl_->get_interpolation(text, opts);
 }
 
-std::shared_ptr<ValueRetriever> Parser::get_expression(const std::string& text) const {
+std::unique_ptr<Expression> Parser::get_expression(const std::string& text) const {
     return impl_->get_expression(text, ParseOpts{});
 }
 
-std::shared_ptr<ValueRetriever> Parser::get_expression(const std::string& text, const ParseOpts& opts) const {
+std::unique_ptr<Expression> Parser::get_expression(const std::string& text, const ParseOpts& opts) const {
     return impl_->get_expression(text, opts);
 }
 
@@ -154,7 +214,7 @@ ParserImpl::ParserImpl() {
     context_ = std::make_shared<SIPlusParserContext>();
 }
 
-text::TextConstructor ParserImpl::get_interpolation(const std::string& text, const ParseOpts& opts) const {
+std::unique_ptr<Template> ParserImpl::get_interpolation(const std::string& text, const ParseOpts& opts) const {
     antlr4::ANTLRInputStream stream{text};
     StringInterpolatorLexer lexer{&stream};
     antlr4::BufferedTokenStream tokens{&lexer};
@@ -165,18 +225,21 @@ text::TextConstructor ParserImpl::get_interpolation(const std::string& text, con
     parser.removeErrorListeners();
     lexer.addErrorListener(&errors);
     parser.addErrorListener(&errors);
+
+    auto tree = parser.interpolated_string();
+    auto visitor = getVisitor(tokens, opts);
+    visitor.visit(tree);
     
-    siplus_visitor visitor{context_, make_build_context(opts.globals), tokens};
-    return visitor.visit(parser.program()->interpolated_str());
+    return std::make_unique<TemplateImpl>(visitor.rootScope(), visitor.consumeConstructor());
 }
 
-std::shared_ptr<ValueRetriever> ParserImpl::get_expression(const std::string& text, const ParseOpts& opts) const {
+std::unique_ptr<Expression> ParserImpl::get_expression(const std::string& text, const ParseOpts& opts) const {
     antlr4::ANTLRInputStream stream{text};
     StringInterpolatorLexer lexer{&stream};
     antlr4::BufferedTokenStream tokens{&lexer};
     StringInterpolatorParser parser{&tokens};
-
     ErrorListener errors;
+
     lexer.removeErrorListeners();
     parser.removeErrorListeners();
     lexer.addErrorListener(&errors);
@@ -184,14 +247,22 @@ std::shared_ptr<ValueRetriever> ParserImpl::get_expression(const std::string& te
     
     lexer.mode = StringInterpolatorLexer::TEMPLATE;
 
-    auto tree = parser.expression_program();
+    auto tree = parser.program_expression();
+    auto visitor = getVisitor(tokens, opts);
+    visitor.visit(tree->block_contents());
 
-    block_contents_visitor visitor{context_, make_build_context(opts.globals), tokens};
-    return std::make_shared<NewScopeValueRetriever>(
-        visitor.visit(tree->block_contents())
-    );
+    return std::make_unique<ExpressionImpl>(visitor.rootScope(), visitor.consumeExpr());
 }
 
+siplus_visitor ParserImpl::getVisitor(const antlr4::BufferedTokenStream& tokens, const ParseOpts& opts) const {
+    siplus_visitor visitor{context_, tokens};
+    
+    for(auto global : opts.globals) {
+        visitor.rootScope()->declareVariable(global, VariableOpts{});
+    }
+
+    return visitor;
+}
 
 const SIPlusParserContext& ParserImpl::context() const {
     return *context_;

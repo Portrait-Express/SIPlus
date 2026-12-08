@@ -5,6 +5,7 @@
 #include <string>
 #include <vector>
 
+#include "siplus/config.h"
 #include "siplus/context.hxx"
 #include "siplus/siplus.hxx"
 
@@ -233,7 +234,7 @@ int test_expression(
     const T& expected,
     const std::vector<std::pair<std::string, SIPLUS_NAMESPACE::UnknownDataTypeContainer>>& extra
 ) {
-    auto builder = get_test_context().context().builder().use_default(data);
+    SIPLUS_NAMESPACE::Extras globals;
 
     for(auto [k, v] : extra) {
         auto it = std::find(opts.globals.begin(), opts.globals.end(), k);
@@ -241,12 +242,12 @@ int test_expression(
             opts.globals.emplace_back(k);
         }
 
-        builder.with(k, v);
+        globals[k] = v;
     }
 
     auto retriever = get_test_context().get_expression(expression, opts);
 
-    auto result = retriever->retrieve(*builder.build());
+    auto result = retriever->invoke(data, globals);
                                       
     try {
         return expect_equal<_ExpectedType, T>(result, expected) ? 0 : 1;
@@ -323,8 +324,7 @@ int test_interpolation(
     const std::string& expected,
     const std::vector<std::pair<std::string, SIPLUS_NAMESPACE::UnknownDataTypeContainer>>& extra
 ) {
-    auto builder = get_test_context().context().builder()
-        .use_default(SIPLUS_NAMESPACE::make_data(data));
+    SIPLUS_NAMESPACE::Extras globals;
 
     for(auto [k, v] : extra) {
         auto it = std::find(opts.globals.begin(), opts.globals.end(), k);
@@ -332,12 +332,12 @@ int test_interpolation(
             opts.globals.emplace_back(k);
         }
 
-        builder.with(k, v);
+        globals[k] = v;
     }
 
     auto retriever = get_test_context().get_interpolation(expression, opts);
 
-    auto result = retriever.construct_with(builder.build());
+    auto result = retriever->construct(SIPLUS_NAMESPACE::make_data(data), globals);
 
     if(result != expected) {
         std::cout 

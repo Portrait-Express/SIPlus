@@ -23,62 +23,59 @@
 #include <stddef.h>
 
 #include "siplus/config.h"
-
-enum SIPlusErrors {
-    SIPLUS_OK = 0,
-    SIPLUS_ERR,
-    SIPLUS_INVALID_ARG,
-    SIPLUS_PARSE_ERROR,
-    SIPLUS_INVOKE_ERROR
-};
+#include "siplus/error.h"
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
 typedef struct _SIPlusTypeDescriptor                   SIPlusTypeDescriptor;
-
 typedef struct _SIPlusTypeExtensionDescriptor          SIPlusTypeExtensionDescriptor;
 typedef struct _SIPlusTypeExtensionImpl                SIPlusTypeExtensionImpl;
-
 typedef struct _SIPlusBinaryTypeExtensionDescriptor    SIPlusBinaryTypeExtensionDescriptor;
 typedef struct _SIPlusBinaryTypeExtensionImpl          SIPlusBinaryTypeExtensionImpl;
-
 typedef struct _SIPlusUnaryTypeExtensionDescriptor     SIPlusUnaryTypeExtensionDescriptor;
 typedef struct _SIPlusUnaryTypeExtensionImpl           SIPlusUnaryTypeExtensionImpl;
-
 typedef struct _SIPlusTypeInfo                         SIPlusTypeInfo;
-
-struct _SIPlusUnknownDataContainer;
 typedef struct _SIPlusUnknownDataContainer             SIPlusUnknownDataContainer;
-
-struct _SIPlusParser;
 typedef struct _SIPlusParser                           SIPlusParser;
-
-struct _SIPlusParseOpts;
-typedef struct _SIPlusParseOpts                        SIPlusParseOpts;
-
-struct _SIPlusFunction;
 typedef struct _SIPlusFunction                         SIPlusFunction;
-
-struct _SIPlusParserContext;
 typedef struct _SIPlusParserContext                    SIPlusContext;
-
-struct _SIPlusInvocationContext;
 typedef struct _SIPlusInvocationContext                SIPlusInvocationContext;
-
-struct _SIPlusValueRetriever;
 typedef struct _SIPlusValueRetriever                   SIPlusValueRetriever;
-
-struct _SIPlusTextConstructor;
-typedef struct _SIPlusTextConstructor                  SIPlusTextConstructor;
-
-struct _SIPlusInvocationContextBuilder;
-typedef struct _SIPlusInvocationContextBuilder         SIPlusInvocationContextBuilder;
-
-struct _SIPlusIterator;
 typedef struct _SIPlusIterator                         SIPlusIterator;
+typedef struct _SIPlusTemplate                         SIPlusTemplate;
+typedef struct _SIPlusExpression                       SIPlusExpression;
 
+/**
+ * struct SIPlusParseOpts - Options passed to parser functions that parse a template.
+ */
+typedef struct SIPlusParseOpts {
+    /**
+     * Number of entries in `globals`.
+     */
+    size_t nGlobals;
+
+    /**
+     * Array of `const char *` instances of global names
+     */
+    const char **globals;
+} SIPlusParseOpts;
+
+/**
+ * struct SIPlusInvocationExtra - A small struct that contains a name and data for a global.
+ */
+typedef struct SIPlusInvocationGlobal  {
+    const char *name;
+    SIPlusUnknownDataContainer *data;
+} SIPlusInvocationGlobal;
+
+/**
+ * @brief This callback should accept a data pointer that was passed to any `_new` function, 
+ * and delete it.
+ *
+ * @param[in] data (Owner) The user data pointer to delete.
+ */
 typedef void (*SIPlusDataDeleterCallback)(void* data);
 
 /**
@@ -104,8 +101,6 @@ typedef int (*SIPlusFunctionValue)(SIPlusValueRetriever **result, void *data, SI
  * @return Error code
  */
 typedef int (*SIPlusRetrieverImpl)(SIPlusUnknownDataContainer **result, void *data, SIPlusInvocationContext *context);
-
-
 
 
 
@@ -193,7 +188,7 @@ typedef int (*SIPlusTypeIndex)(SIPlusUnknownDataContainer **result, void *data, 
  * struct SIPlusTypeInfoData - Collection of data required for implementing SIPlusTypeInfo
  * iterate may be NULL as long as is_iterable will never be true.
  */
-struct SIPlusTypeNewParams {
+typedef struct SIPlusTypeNewParams {
     void *data;
     const SIPlusTypeDescriptor *descriptor;
     SIPlusTypeAccess access;
@@ -201,8 +196,7 @@ struct SIPlusTypeNewParams {
     SIPlusTypeIterate iterate;
     SIPlusTypeIsIterable is_iterable;
     SIPlusDataDeleterCallback deleter;
-};
-typedef struct SIPlusTypeNewParams SIPlusTypeNewParams;
+} SIPlusTypeNewParams;
 
 
 /**
@@ -212,24 +206,6 @@ typedef struct SIPlusTypeNewParams SIPlusTypeNewParams;
  * @param[in] ptr (Owner) The text pointer returned from another siplus_* function
  */
 SIPLUS_EXPORT void siplus_string_delete(const char *ptr);
-
-/**
- * @brief Get the error message. Free the pointer with `siplus_string_delete`.
- *
- * @param[out] message (Owner) The message
- * @return The error code stored with the message.
- */
-SIPLUS_EXPORT int siplus_error_get(char **message);
-
-/**
- * @brief Set an error. If any of your function implementations fail, call this.
- *
- * @param[in] err The error code
- * @param[in] message (Reference) The error message. This is copied and stored, so you may free your message.
- * @return The value passed into `err`
- */
-SIPLUS_EXPORT int siplus_error_set(int err, const char *message);
-
 
 
 /**
@@ -257,17 +233,18 @@ SIPLUS_EXPORT int siplus_parser_context(SIPlusContext **context,  SIPlusParser *
  * @param[in] opts (Reference) Parser options. Pass NULL to use default as a shortcut.
  * @return Error code
  */
-SIPLUS_EXPORT int siplus_parser_get_interpolation(SIPlusTextConstructor **constructor, SIPlusParser *parser, const char *text, SIPlusParseOpts *opts);
+SIPLUS_EXPORT int siplus_parser_parse_template(SIPlusTemplate **template_, SIPlusParser *parser, const char *text, SIPlusParseOpts *opts);
+
 /**
  * @brief Get an expression ValueRetriever
  *
- * @param[out] retriever (Owner) The retriever result. You will need to `unref` this when you are finished.
+ * @param[out] retriever (Owner) The expression result. You will need to `unref` this when you are finished.
  * @param[in] parser (Reference) The parser
  * @param[in] expr (Reference) The expression
  * @param[in] opts (Reference) Parser options. Pass NULL to use default as a shortcut.
  * @return Error code
  */
-SIPLUS_EXPORT int siplus_parser_get_expression(SIPlusValueRetriever **retriever, SIPlusParser *parser, const char *expr, SIPlusParseOpts *opts);
+SIPLUS_EXPORT int siplus_parser_parse_expression(SIPlusExpression **expression, SIPlusParser *parser, const char *expr, SIPlusParseOpts *opts);
 
 /**
  * @brief Delete a parser. 
@@ -287,7 +264,16 @@ SIPLUS_EXPORT void siplus_parser_delete(SIPlusParser *parser);
  * @param[in] deleter Deleter for `data` when this function is deleted
  * @return Error code
  */
-SIPLUS_EXPORT int siplus_function_create(SIPlusFunction **function, void *data, SIPlusFunctionValue value, SIPlusDataDeleterCallback deleter);
+SIPLUS_EXPORT int siplus_function_create(SIPlusFunction **function, const char * name, void *data, SIPlusFunctionValue value, SIPlusDataDeleterCallback deleter);
+
+/**
+ * @brief Get a function's name
+ *
+ * @param[out] name (Owner) The text name of the function. Delete it with `siplus_string_delete`.
+ * @param[in] function (Reference) The function to get the name of.
+ * @return Error code
+ */
+SIPLUS_EXPORT int siplus_function_name(char **name, SIPlusFunction *function);
 
 /**
  * @brief Get the void *data passed into siplus_function_create.
@@ -321,21 +307,52 @@ SIPLUS_EXPORT void siplus_function_unref(SIPlusFunction *function);
 
 
 /**
- * @brief Get the result from a TextConstructor.
+ * @brief Get the result from a SIPlusTemplate.
  *
  * @param[out] text (Owner) The result. Delete this with `siplus_string_delete`
  * @param[in] value (Reference) The text constructor
  * @param[in] context (Reference) The invocation context
  * @return Error code
  */
-SIPLUS_EXPORT int siplus_text_construct(char **text, SIPlusTextConstructor *value, SIPlusInvocationContext *context);
+SIPLUS_EXPORT int siplus_template_construct(
+    char **text, 
+    SIPlusTemplate *value, 
+    SIPlusUnknownDataContainer *defaultData, 
+    size_t nGlobals, 
+    SIPlusInvocationGlobal **globals
+);
 
 /**
- * @brief Dereference a TextConstructor.
+ * @brief Delete a SIPlusTemplate.
  *
- * @param[in] constructor (Owner) The constructor
+ * @param[in] template_ (Owner) The template
  */
-SIPLUS_EXPORT void siplus_text_unref(SIPlusTextConstructor *constructor);
+SIPLUS_EXPORT void siplus_template_delete(SIPlusTemplate *template_);
+
+
+
+/**
+ * @brief Invoke a SIPlusExpression.
+ *
+ * @param[out] text (Owner) The result.
+ * @param[in] value (Reference) The expression instance.
+ * @param[in] context (Reference) The invocation opts.
+ * @return Error code
+ */
+SIPLUS_EXPORT int siplus_expression_invoke(
+    SIPlusUnknownDataContainer **result, 
+    SIPlusExpression *expression, 
+    SIPlusUnknownDataContainer *defaultData, 
+    size_t nGlobals, 
+    SIPlusInvocationGlobal **globals
+);
+
+/**
+ * @brief Delete a SIPlusExpression instance.
+ *
+ * @param[in] expression (Owner) The expression instance to delete.
+ */
+SIPLUS_EXPORT void siplus_expression_delete(SIPlusExpression *expression);
 
 
 
@@ -379,29 +396,6 @@ SIPLUS_EXPORT void siplus_value_unref(SIPlusValueRetriever *parser);
 
 
 
-/**
- * @brief Create new Parser Opts
- *
- * @return (Owner) New parser options
- */
-SIPLUS_EXPORT SIPlusParseOpts *siplus_parse_opts_new();
-/**
- * @brief Add a global to be available in a template.
- *
- * @param[in] opts (Reference) The options
- * @param[in] name (Reference) The name of the global variable
- * @return Error code
- */
-SIPLUS_EXPORT int siplus_parse_opts_add_global(SIPlusParseOpts *opts, const char *name);
-
-/**
- * @brief Delete parser options
- *
- * @param[in] opts (Owner) The options to free
- */
-SIPLUS_EXPORT void siplus_parse_opts_delete(SIPlusParseOpts *opts);
-
-
 
 /**
  * @brief Add a function to a ParserContext, to make it available during template creation.
@@ -411,7 +405,7 @@ SIPLUS_EXPORT void siplus_parse_opts_delete(SIPlusParseOpts *opts);
  * @param[in] function (Reference) The function 
  * @return Error Code
  */
-SIPLUS_EXPORT int siplus_context_add_function(SIPlusContext *context, const char *name, SIPlusFunction *function);
+SIPLUS_EXPORT int siplus_context_add_function(SIPlusContext *context, SIPlusFunction *function);
 
 /**
  * @brief Attach the STL library of functions and converters.
@@ -422,57 +416,12 @@ SIPLUS_EXPORT int siplus_context_add_function(SIPlusContext *context, const char
 SIPLUS_EXPORT int siplus_context_use_stl(SIPlusContext *context);
 
 /**
- * @brief Get a builder for an InvocationContext.
- *
- * @param[out] builder (Owner) The created ContextBuilder
- * @param[in] context (Reference) The Parser context
- * @return Error Code
- */
-SIPLUS_EXPORT int siplus_context_builder(SIPlusInvocationContextBuilder **builder, SIPlusContext *context);
-
-/**
  * @brief Dereference a ParserContext. Call this for any context received from siplus_parser_context().
  *
  * @param[in] function (Owner) The context
  */
 SIPLUS_EXPORT void siplus_context_unref(SIPlusContext *context);
 
-
-
-/**
- * @brief Define a value for a variable for this Invocation.
- *
- * @param[in] builder (Reference) The InvocationContextBuilder
- * @param[in] name (Reference) The name of the variable
- * @param[in] container (Reference) The data
- * @return Error Code
- */
-SIPLUS_EXPORT int siplus_icbuilder_with(SIPlusInvocationContextBuilder *builder, const char *name, SIPlusUnknownDataContainer *container);
-
-/**
- * @brief Set the default data to use
- *
- * @param[in] builder (Reference) The InvocationContextBuilder
- * @param[in] container (Reference) The data
- * @return Error code
- */
-SIPLUS_EXPORT int siplus_icbuilder_default(SIPlusInvocationContextBuilder *builder, SIPlusUnknownDataContainer *container);
-
-/**
- * @brief Get an InvocationContext from the Builder
- *
- * @param[out] context (Owner) The InvocationContext
- * @param[in] builder (Reference) The builder
- * @return Error code
- */
-SIPLUS_EXPORT int siplus_icbuilder_build(SIPlusInvocationContext **context, SIPlusInvocationContextBuilder *builder);
-
-/**
- * @brief Free an InvocationContextBuilder
- *
- * @param[in] builder (Owner) The builder
- */
-SIPLUS_EXPORT void siplus_icbuilder_delete(SIPlusInvocationContextBuilder *builder);
 
 
 

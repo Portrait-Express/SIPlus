@@ -34,6 +34,7 @@ BinaryOperatorTypeExtension const *const TypeInfo::Divisible = new BinaryOperato
 BinaryOperatorTypeExtension const *const TypeInfo::Comparable = new BinaryOperatorTypeExtension("Comparable");
 BinaryOperatorTypeExtension const *const TypeInfo::Equatable = new BinaryOperatorTypeExtension("Equatable");
 UnaryOperatorTypeExtension const *const TypeInfo::Hashable = new UnaryOperatorTypeExtension("Hashable");
+CallableTypeExtension const *const TypeInfo::Callable = new CallableTypeExtension();
 
 
 std::shared_mutex conversionCacheLock_;

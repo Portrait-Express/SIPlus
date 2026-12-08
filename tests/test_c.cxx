@@ -430,38 +430,6 @@ SIPlusUnknownDataContainer *get_testdata() {
     return ret;
 }
 
-int get_testcontext(SIPlusInvocationContext **ic, SIPlusParser *parser) {
-    SIPlusContext *context = nullptr;
-    SIPlusInvocationContextBuilder *icb = nullptr;
-    SIPlusUnknownDataContainer *data = get_testdata();
-
-    auto finish = [&](int code) {
-        siplus_data_delete(data);
-        siplus_context_unref(context);
-        siplus_icbuilder_delete(icb);
-        return code;
-    };
-
-    if(auto result = siplus_parser_context(&context, parser); result) {
-        return result;
-    }
-
-    if(auto result = siplus_context_builder(&icb, context); result) {
-        return finish(result);
-    }
-
-
-    if(auto result = siplus_icbuilder_default(icb, data); result) {
-        return finish(result);
-    }
-
-    if(auto result = siplus_icbuilder_build(ic, icb); result)  {
-        return finish(result);
-    }
-
-    return finish(SIPLUS_OK);
-}
-
 /**
  * @brief Create a Parser instance for testing
  *
@@ -493,12 +461,12 @@ int get_parser(SIPlusParser **parser) {
 
     siplus_context_use_stl(context);
 
-    if(auto result = siplus_function_create(&function, reinterpret_cast<void*>(tfd), test_function_value, test_function_delete); result) {
+    if(auto result = siplus_function_create(&function, "test", reinterpret_cast<void*>(tfd), test_function_value, test_function_delete); result) {
         return finish(result);
     }
 
     //Add custom `test` function
-    if(auto result = siplus_context_add_function(context, "test", function); result) {
+    if(auto result = siplus_context_add_function(context, function); result) {
         return finish(result);
     }
 
@@ -506,33 +474,26 @@ int get_parser(SIPlusParser **parser) {
 }
 
 int test_interpolation(SIPlusParser *parser, std::string text, std::string expected, bool expect_fail = false) {
-    SIPlusParseOpts *opts = siplus_parse_opts_new();
-    SIPlusInvocationContext *context = nullptr;
-    SIPlusTextConstructor *constructor = nullptr;
+    SIPlusParseOpts *opts = new SIPlusParseOpts{};
+    SIPlusUnknownDataContainer *container = get_testdata();
+    SIPlusTemplate *constructor = nullptr;
     char *textResult = nullptr;
 
     auto finish = [&](int code) {
-        siplus_parse_opts_delete(opts);
-        siplus_invocation_unref(context);
-        siplus_text_unref(constructor);
+        delete opts;
+        siplus_data_delete(container);
+        siplus_template_delete(constructor);
         return code;
     };
 
-    if(auto result = siplus_parser_get_interpolation(&constructor, parser, text.c_str(), opts); result) {
+    if(auto result = siplus_parser_parse_template(&constructor, parser, text.c_str(), opts); result) {
         siplus_error_get(&textResult);
         if(textResult != NULL) printf("%s\n", textResult);
         siplus_string_delete(textResult);
         return finish(result);
     }
 
-    if(auto result = get_testcontext(&context, parser); result) {
-        siplus_error_get(&textResult);
-        if(textResult != NULL) printf("%s\n", textResult);
-        siplus_string_delete(textResult);
-        return finish(result);
-    }
-
-    auto result = siplus_text_construct(&textResult, constructor, context);
+    auto result = siplus_template_construct(&textResult, constructor, container, 0, NULL);
     if((expect_fail && !result) || (!expect_fail && result)) {
         siplus_error_get(&textResult);
         if(textResult != NULL) printf("%s\n", textResult);
@@ -556,35 +517,26 @@ int test_interpolation(SIPlusParser *parser, std::string text, std::string expec
 
 template<typename T>
 bool test_expression(SIPlusParser *parser, std::string text, T&& expected, bool expect_fail = false) {
-    SIPlusParseOpts *opts = siplus_parse_opts_new();
-    SIPlusInvocationContext *context = nullptr;
-    SIPlusValueRetriever *retriever = nullptr;
-    SIPlusUnknownDataContainer *container = nullptr;
+    SIPlusParseOpts *opts = new SIPlusParseOpts{};
+    SIPlusUnknownDataContainer *container = get_testdata();
+    SIPlusExpression *expression = nullptr;
     char *textResult = nullptr;
 
     auto finish = [&](int code) {
-        siplus_parse_opts_delete(opts);
-        siplus_invocation_unref(context);
+        delete opts;
         siplus_data_delete(container);
-        siplus_value_unref(retriever);
+        siplus_expression_delete(expression);
         return code;
     };
 
-    if(auto result = siplus_parser_get_expression(&retriever, parser, text.c_str(), opts); result) {
+    if(auto result = siplus_parser_parse_expression(&expression, parser, text.c_str(), opts); result) {
         siplus_error_get(&textResult);
         if(textResult != NULL) printf("Expression: %s - %s\n", text.c_str(), textResult);
         siplus_string_delete(textResult);
         return finish(result);
     }
 
-    if(auto result = get_testcontext(&context, parser); result) {
-        siplus_error_get(&textResult);
-        if(textResult != NULL) printf("Expression: %s - %s\n", text.c_str(), textResult);
-        siplus_string_delete(textResult);
-        return finish(result);
-    }
-
-    auto result = siplus_value_retrieve(&container, retriever, context);
+    auto result = siplus_expression_invoke(&container, expression, container, 0, NULL);
     if(result) {
         if(!expect_fail) {
             siplus_error_get(&textResult);
@@ -634,11 +586,11 @@ int test_c(int argc, char** const argv) {
                 return finish(result);
             }
             result = test_interpolation(parser,  
-                "Hello, from { .name }. Plugins are { .addons | join \" \" }", 
+                "Hello, from { $.name }. Plugins are { $.addons | join \" \" }", 
                 "Hello, from C. Plugins are Num1 Num2");
             if(result) { return finish(1); }
 
-            result = test_interpolation(parser, "{.}", "C");
+            result = test_interpolation(parser, "{$}", "C");
             if(result) { return finish(1); }
 
             result = test_expression(parser, "test 1", 1);
@@ -647,7 +599,7 @@ int test_c(int argc, char** const argv) {
             result = test_expression(parser, "test 2", 2, true);
             if(result) { return finish(1); }
 
-            result = test_expression(parser, ".[4]", 4);
+            result = test_expression(parser, "$[4]", 4);
             if(result) { return finish(1); }
 
             return finish(0);
@@ -667,7 +619,7 @@ int test_c(int argc, char** const argv) {
 
         test("siplus_function_data_ptr", []() {
             SIPlusFunction *function;
-            siplus_function_create(&function, (void*)123, test_function_value, NULL);
+            siplus_function_create(&function, "", (void*)123, test_function_value, NULL);
             raii_clean a{[function]() { siplus_function_unref(function); }};
 
             return (

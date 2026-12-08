@@ -25,7 +25,6 @@ int compare(Lhs lhs, Rhs rhs) {
     }
 }
 
-
 } /* detail */
 } /* SIPLUS_NAMESPACE */
 

@@ -30,7 +30,9 @@ struct SIPLUS_EXPORT PairType : public TypeInfo {
     ) const override;
 };
 
-struct PairFunction : Function {
+struct SIPLUS_EXPORT PairFunction : Function {
+    PairFunction() : Function("pair") {}
+
     virtual std::shared_ptr<ValueRetriever> value(
         std::shared_ptr<ValueRetriever> parent, 
         std::vector<std::shared_ptr<ValueRetriever>> parameters

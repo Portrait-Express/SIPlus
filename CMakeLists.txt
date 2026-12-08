@@ -30,27 +30,26 @@ set(SIPLUS_SOURCES
 
     siplus/retrievers/retrievers.cpp
 
-    siplus/visitors/block_contents_visitor.cpp
-    siplus/visitors/expr_suffix_visitor.cpp
-    siplus/visitors/piped_expr_visitor.cpp
     siplus/visitors/siplus_visitor.cpp
     siplus/visitors/visitor.cpp
 
     siplus/types/array.cpp
     siplus/types/bool.cpp
     siplus/types/float.cpp
+    siplus/types/function.cpp
     siplus/types/integer.cpp
     siplus/types/integral.cpp
     siplus/types/null.cpp
     siplus/types/string.cpp
 
-    siplus/build_context.cpp
     siplus/c.cpp
     siplus/context.cpp
     siplus/data.cpp
     siplus/invocation_context.cpp
     siplus/parser_impl.cpp
+    siplus/scope.cpp
     siplus/text.cpp
+    siplus/variable.cpp
 
     siplus/stdlib/arithmetic.cpp
     siplus/stdlib/comparison.cpp

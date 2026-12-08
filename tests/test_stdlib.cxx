@@ -15,9 +15,9 @@ CATEGORY(Stdlib);
 CATEGORY_SUB(Functions, Stdlib);
 
 TEST(Add, Functions) {
-    expect::expression("add (.x) (.y.b)", 3L);
-    expect::expression("add .x 2.3", 4.3);
-    expect::expression(R"(add .x "ab")", "2ab");
+    expect::expression("add $.x $.y.b", 3L);
+    expect::expression("add $.x 2.3", 4.3);
+    expect::expression(R"(add $.x "ab")", "2ab");
     expect::expression(R"(add "a" "b")", "ab");
     expect::expression(R"("a" | add "b")", "ab");
 }
@@ -38,23 +38,23 @@ TEST(Div, Functions) {
 }
 
 TEST(Str, Functions) {
-    expect::expression(".x | str", "2");
+    expect::expression("$.x | str", "2");
 }
 
 TEST(Map, Functions) {
-    expect::expression(R"(.users | map .id)", std::vector<int>{1,2});
+    expect::expression(R"($.users | map @(user) => ($user.id))", std::vector<int>{1,2});
 }
 
 TEST(Length, Functions) {
-    expect::expression(". | length", 3L, std::vector{1,2,3});
-    expect::expression(". | length", 1L, std::vector<std::string>{"1"});
-    expect::expression(". | length", 5L, "Hello");
+    expect::expression("$ | length", 3L, std::vector{1,2,3});
+    expect::expression("$ | length", 1L, std::vector<std::string>{"1"});
+    expect::expression("$ | length", 5L, "Hello");
 }
 
 TEST(Join, Functions) {
-    expect::expression(R"(. | join ", ")", "1, 2, 3", std::vector{1,2,3});
-    expect::expression(R"(. | join "some text")", "", std::vector<int>{});
-    expect::expression(R"(. | join " ")", "1", std::vector<std::string>{"1"});
+    expect::expression(R"($ | join ", ")", "1, 2, 3", std::vector{1,2,3});
+    expect::expression(R"($ | join "some text")", "", std::vector<int>{});
+    expect::expression(R"($ | join " ")", "1", std::vector<std::string>{"1"});
 }
 
 TEST(Contains, Functions) {
@@ -64,33 +64,41 @@ TEST(Contains, Functions) {
 }
 
 TEST(Each, Functions) {
-    expect::expression(R"(var $set = set_new; [1, 2, 3] | each (set_add $set .); set_has $set 2)", true);
+    expect::expression(R"(
+       var $set = set_new; 
+       [1, 2, 3] | each @(v) => (set_add $set $v); 
+       set_has $set 2)", true);
 }
 
 TEST(Find, Functions) {
-    expect::expression(R"([1, 2, 3] | find (eq . 2))", 2);
-    expect::expression(R"(.users | find (eq .id 2) | .email)", "admin@example.com");
+    expect::expression(R"([1, 2, 3] | find @(v) => (eq $v 2))", 2);
+    expect::expression(R"($.users | find @(v) => (eq $v.id 2) | .email)", "admin@example.com");
 }
 
 TEST(Filter, Functions) {
-    expect::expression(R"([1, 2, 3] | filter (eq . 2))", std::vector<long>{2});
-    expect::expression(R"(.users | filter (true) | map .id)", std::vector<long>{1, 2});
-    expect::expression(R"(.users | filter (false))", std::vector<User>{});
+    expect::expression(R"([1, 2, 3] | filter @(v) => (eq $v 2))", std::vector<long>{2});
+    expect::expression(R"($.users | filter @() => (true) | map @(user) => ($user.id))", std::vector<long>{1, 2});
+    expect::expression(R"($.users | filter @() => (false))", std::vector<User>{});
 }
 
 TEST(All, Functions) {
-    expect::expression(R"([false, true, true] | all .)", false);
-    expect::expression(R"([true, true, true] | all .)", true);
+    expect::expression(R"([1, 2, 3] | all @(b) => $b < 6)", true);
+    expect::expression(R"([4, 4, 1] | all @(b) => $b > 1)", false);
+    expect::expression(R"([false, true, false] | all)", false);
+    expect::expression(R"([true, true, true] | all)", true);
 }
 
 TEST(Any, Functions) {
-    expect::expression(R"([false, true, true] | any .)", true);
-    expect::expression(R"([false, false, false] | any .)", false);
+    expect::expression(R"([1, 2, 3] | any @(b) => $b > 1)", true);
+    expect::expression(R"([1, 1, 1] | any @(b) => $b > 1)", false);
+    expect::expression(R"([false, true, false] | any)", true);
+    expect::expression(R"([false, false, false] | any)", false);
 }
 
 TEST(Sort, Functions) {
-    expect::expression(R"([1, 2, 3] | sort (sub .[0] .[1]))", std::vector<int>{1, 2, 3});
-    expect::expression(R"([2, 4, 1, 6, 3, 7, 5, 2] | sort (sub .[0] .[1]))", std::vector<int>{1, 2, 2, 3, 4, 5, 6, 7});
+    expect::expression(R"([2, 4, 1, 6, 3, 7, 5, 2] | sort)", std::vector<int>{1, 2, 2, 3, 4, 5, 6, 7});
+    expect::expression(R"([1, 2, 3, 4, 5, 6, 7] | sort)", std::vector<int>{1, 2, 3, 4, 5, 6, 7});
+    expect::expression(R"([2, 4, 1, 6, 3, 7, 5, 2] | sort @(a, b) => $b - $a)", std::vector<int>{7, 6, 5, 4, 3, 2, 2, 1});
 }
 
 TEST(And, Functions) {
@@ -117,8 +125,8 @@ TEST(RandStr, Functions) {
 }
 
 TEST(If, Functions) {
-    expect::expression(R"(if (.x) (.y) "" | .b)", 1);
-    expect::expression(R"(if (null) (.y) (4))", 4);
+    expect::expression(R"(if $.x $.y "" | .b)", 1);
+    expect::expression(R"(null | if $.y 4)", 4);
 }
 
 TEST(While, Functions) {
@@ -220,35 +228,29 @@ TEST(Eq, Functions) {
 TEST(Set, Functions) {
     Parser parser;
 
-    auto expr = parser.get_expression(
-        "persist var $set = set_new; set_add $set .; set_has $set 5", 
+    auto expression = parser.get_expression(
+        "persist var $set = set_new; set_add $set $; set_has $set 5", 
         ParseOpts{});
 
-    auto ctx = parser.context().builder().use_default(make_data<std::string>("test")).build();
-    auto value = expr->retrieve(*ctx);
+    auto value = expression->invoke(make_data<std::string>("test"));
     expect_equal<types::BoolType>(value, false);
 
-    ctx = parser.context().builder().use_default(make_data(5)).build();
-    value = expr->retrieve(*ctx);
+    value = expression->invoke(make_data(5));
     expect_equal<types::BoolType>(value, true);
 
-    ctx = parser.context().builder().use_default(make_data(7)).build();
-    value = expr->retrieve(*ctx);
+    value = expression->invoke(make_data(7));
     expect_equal<types::BoolType>(value, true);
 
     //Test for no default data. This was causing variable 0 not defined earlier.
-    expr = parser.get_expression(
-        "const var $s = set_new; set_add $s 1; set_add $s 2; set_add $s 2; $s | map .", 
-        ParseOpts{});
-
-    ctx = parser.context().builder().build();
-    value = expr->retrieve(*ctx);
+    parser.get_expression(
+        "const var $s = set_new; set_add $s 1; set_add $s 2; set_add $s 2; $s | map @() => 1"
+    )->invoke();
 
     expect::expression(R"(set_new | set_add 143 | set_has 143)", true);
     expect::expression(R"(set_new | set_add 143 | set_add "test" | set_has 420)", false);
     expect::expression(R"(set_new | set_add "test" | set_add 143 | set_has "test")", true);
     expect::expression(R"(set_new | set_add "test" | set_add 143 | set_has "test")", true);
-    expect::expression(R"(set_new | set_add "test" | set_add 143 | map (1) | length)", 2);
+    expect::expression(R"(set_new | set_add "test" | set_add 143 | map @() => 1 | length)", 2);
     expect::expression(R"(
                     var $set = set_new;
                     var $i = 0;
@@ -291,40 +293,40 @@ TEST(Dictionary, Functions) {
 }
 
 TEST(GroupDictionary, Functions) {
-    test_expression<types::ArrayType>(R"([1, 2, 3, 4, 5, 6] | groupBy (gt . 3) | .[true])", std::vector<long>{4, 5, 6});
+    expect::expression(R"([1, 2, 3, 4, 5, 6] | groupBy @(x) => (gt $x 3) | [true])", std::vector<long>{4, 5, 6});
 }
 
 TEST(ToDictionary, Functions) {
-    test_expression(R"(["foo", "bar"] | toDict (.[0]) | .["f"])", "foo");
+    expect::expression(R"(["foo", "bar"] | toDict @(s) => ($s[0]) | ["f"])", "foo");
 }
 
 TEST(Unique, Functions) {
-    test_expression<types::ArrayType>(
+    expect::expression(
         R"([1, 2, 1, 4, 1, 5, 2] | unique)", 
         std::vector<long>{1, 2, 4, 5}
     );
 }
 
 TEST(Flat, Functions) {
-    test_expression<types::ArrayType>(
+    expect::expression(
         R"([[1, 2], 3] | flat)", 
         std::vector<long>{1, 2, 3}
     );
 }
 
 TEST(Concat, Functions) {
-    test_expression<types::ArrayType>(
+    expect::expression(
         R"(["foo", "bar"] | concat ["baz", "qux"])", 
         std::vector<std::string>{"foo", "bar", "baz", "qux"}
     );
 }
 
 TEST(First, Functions) {
-    test_expression(R"(["foo", "bar"] | first)", "foo");
+    expect::expression(R"(["foo", "bar"] | first)", "foo");
 }
 
 TEST(Last, Functions) {
-    test_expression(R"(["foo", "bar"] | last)", "bar");
+    expect::expression(R"(["foo", "bar"] | last)", "bar");
 }
 
 
@@ -336,23 +338,23 @@ TEST(IntegerString, Converters) {
 }
 
 TEST(IntegerBool, Converters) {
-    test_conversion<types::BoolType>(1, true);
-    test_conversion<types::BoolType>(0, false);
-    test_conversion<types::BoolType>(11212521L, true);
-    test_conversion<types::BoolType>(0, false);
-    test_conversion<types::BoolType>(1.3, true);
-    test_conversion<types::BoolType>(0, false);
+    expect::conversion<types::BoolType>(1, true);
+    expect::conversion<types::BoolType>(0, false);
+    expect::conversion<types::BoolType>(11212521L, true);
+    expect::conversion<types::BoolType>(0, false);
+    expect::conversion<types::BoolType>(1.3, true);
+    expect::conversion<types::BoolType>(0, false);
 }
 
 TEST(StringBool, Converters) {
-    test_conversion<types::BoolType>(" ", true);
-    test_conversion<types::BoolType>("Hello, World", true);
-    test_conversion<types::BoolType>("", false);
+    expect::conversion<types::BoolType>(" ", true);
+    expect::conversion<types::BoolType>("Hello, World", true);
+    expect::conversion<types::BoolType>("", false);
 }
 
 TEST(BoolString, Converters) {
-    test_conversion<types::StringType>(true, "true");
-    test_conversion<types::StringType>(false, "false");
+    expect::conversion<types::StringType>(true, "true");
+    expect::conversion<types::StringType>(false, "false");
 }
 
 TEST(DictionaryString, Converters) {
@@ -360,7 +362,7 @@ TEST(DictionaryString, Converters) {
         { make_data(1), make_data("Jane") }
     });
 
-    test_conversion<types::StringType>(val, "{ { 1, Jane } }");
+    expect::conversion<types::StringType>(val, "{ { 1, Jane } }");
 }
 
 

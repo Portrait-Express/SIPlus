@@ -1,83 +1,74 @@
-#include "invocation_context_impl.hxx"
-#include "siplus/util.hxx"
+#include "invocation_context.hxx"
+#include "siplus/context.hxx"
+#include "siplus/error.hxx"
 
 namespace SIPLUS_NAMESPACE {
 
-InvocationContextWrapperBuilder& InvocationContextWrapperBuilder::use_default(UnknownDataTypeContainer val) {
-    with("0", val);
-    return *this;
-}
-
-InvocationContextWrapperBuilder& InvocationContextWrapperBuilder::with(std::string name, UnknownDataTypeContainer val) {
-    variables_[name] = val;
-    return *this;
-}
-
-std::shared_ptr<InvocationContext> InvocationContextWrapperBuilder::build() {
-    auto ctx = std::make_shared<InvocationContextWrapper>(parent_);
-
-    for(auto [k, v] : variables_) {
-        ctx->variables_[k] = v;
-    }
-
-    return ctx;
-}
-
-InvocationContextWrapperBuilder wrap_scope(std::shared_ptr<InvocationContext> context) {
-    return InvocationContextWrapperBuilder{context};
-}
-
-UnknownDataTypeContainer InvocationContext::default_data() const {
-    return variable("0");
-}
-
-bool ContextInvocationContext::variable_defined(std::string key) const {
-    return variables_.find(key) != variables_.end();
-}
-
-const UnknownDataTypeContainer ContextInvocationContext::variable(std::string key) const {
-    auto it = variables_.find(key);
-
-    if(it == variables_.end()) {
-        throw std::runtime_error{util::to_string("Variable '", key, "' is not defined")};
-    }
-
-    return it->second;
-}
-
-void ContextInvocationContext::set_variable(std::string key, const UnknownDataTypeContainer& value) {
-    variables_[key] = value;
-}
-
-bool InvocationContextWrapper::variable_defined(std::string key) const {
-    return variables_.find(key) != variables_.end() || (parent_ && parent_->variable_defined(key));
-}
-
-const UnknownDataTypeContainer InvocationContextWrapper::variable(std::string key) const {
-    auto it = variables_.find(key);
-
-    if(it == variables_.end()) {
+bool InvocationContextStorage::variableIsSet(long scopeId, std::string name) {
+    if(scopeId != scopeId_) {
         if(parent_) {
-            return parent_->variable(key);
+            return parent_->variableIsSet(scopeId, name);
+        } else {
+            return false;
         }
-        throw std::runtime_error{util::to_string("Variable '", key, "' is not defined")};
     }
 
-    return it->second;
+    return storage_.contains(name);
 }
 
-void InvocationContextWrapper::set_variable(std::string key, const UnknownDataTypeContainer& value) {
-    auto it = variables_.find(key);
-
-    if(it == variables_.end()) {
-        if(parent_ && parent_->variable_defined(key)) {
-            parent_->set_variable(key, value);
+UnknownDataTypeContainer 
+InvocationContextStorage::getVariable(long scopeId, std::string name) const {
+    if(scopeId != scopeId_) {
+        if(parent_) {
+            return parent_->getVariable(scopeId, name);
         } else {
-            variables_[key] = value;
+            throw VariableNotDeclaredException{name};
         }
-    } else {
-        it->second = value;
     }
+
+    return storage_[name];
+}
+
+void
+InvocationContextStorage::setVariable(
+    long scopeId,
+    std::string name, 
+    const UnknownDataTypeContainer& value
+) {
+    if(scopeId != scopeId_) {
+        if(parent_) {
+            return parent_->setVariable(scopeId, name, value);
+        } else {
+            throw VariableNotDeclaredException{name};
+        }
+    }
+
+    storage_[name] = value;
+}
+
+InvocationContextImpl::InvocationContextImpl(
+    std::shared_ptr<InvocationContext> parent,
+    std::shared_ptr<ScopeInfo> scope,
+    UnknownDataTypeContainer defaultData
+) : default_(defaultData), scope(scope), parent_(parent) { 
+    InvocationContextStorage *parentStorage = nullptr;
+    if(parent_) {
+        parentStorage = parent_->storage();
+    }
+
+    storage_ = std::make_unique<InvocationContextStorage>(parentStorage, scope->scopeId);
+}
+
+UnknownDataTypeContainer InvocationContextImpl::defaultData() const {
+    return default_;
+}
+
+const InvocationContextStorage *InvocationContextImpl::storage() const {
+    return storage_.get();
+}
+
+InvocationContextStorage *InvocationContextImpl::storage() {
+    return storage_.get();
 }
 
 } /* SIPLUS_NAMESPACE */

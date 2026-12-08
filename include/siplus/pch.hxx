@@ -3,6 +3,7 @@
 #define INCLUDE_SIPLUS_PCH_HXX_
 
 #include <algorithm>
+#include <format>
 #include <functional>
 #include <list>
 #include <memory>

@@ -15,6 +15,8 @@ namespace stl {
  * struct if_func - If statement
  */
 struct SIPLUS_EXPORT if_func : Function  {
+    if_func() : Function("if") {}
+
     std::shared_ptr<ValueRetriever> value(
         std::shared_ptr<ValueRetriever> parent, 
         std::vector<std::shared_ptr<ValueRetriever>> parameters
@@ -25,6 +27,8 @@ struct SIPLUS_EXPORT if_func : Function  {
  * struct while_func - While loop
  */
 struct SIPLUS_EXPORT while_func : Function  {
+    while_func() : Function("while") {}
+
     std::shared_ptr<ValueRetriever> value(
         std::shared_ptr<ValueRetriever> parent, 
         std::vector<std::shared_ptr<ValueRetriever>> parameters

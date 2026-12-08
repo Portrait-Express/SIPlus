@@ -97,7 +97,7 @@ std::shared_ptr<ValueRetriever> set_add_func::value(
     std::shared_ptr<ValueRetriever> parent,
     std::vector<std::shared_ptr<ValueRetriever>> arguments
 ) const {
-    auto [set, val] = util::get_parameters_first_parent<2>(parent, arguments);
+    auto [set, val] = aggregateParameters<2>(parent, arguments);
     return std::make_shared<set_add_impl>(set, val);
 }
 
@@ -105,7 +105,7 @@ std::shared_ptr<ValueRetriever> set_has_func::value(
     std::shared_ptr<ValueRetriever> parent,
     std::vector<std::shared_ptr<ValueRetriever>> arguments
 ) const {
-    auto [set, val] = util::get_parameters_first_parent<2>(parent, arguments);
+    auto [set, val] = aggregateParameters<2>(parent, arguments);
     return std::make_shared<set_has_impl>(set, val);
 }
 

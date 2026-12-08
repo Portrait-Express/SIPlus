@@ -15,6 +15,8 @@ namespace stl {
  * struct rand_func - Generate a random number
  */
 struct SIPLUS_EXPORT rand_func : Function  {
+    rand_func() : Function("rand") {}
+
     std::shared_ptr<ValueRetriever> value(
         std::shared_ptr<ValueRetriever> parent, 
         std::vector<std::shared_ptr<ValueRetriever>> parameters
@@ -25,6 +27,8 @@ struct SIPLUS_EXPORT rand_func : Function  {
  * struct rand_str_func - Generate a random string following a template
  */
 struct SIPLUS_EXPORT rand_str_func : Function {
+    rand_str_func() : Function("randstr") {}
+
     std::shared_ptr<ValueRetriever> value(
         std::shared_ptr<ValueRetriever> parent, 
         std::vector<std::shared_ptr<ValueRetriever>> parameters

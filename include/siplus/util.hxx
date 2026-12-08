@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "siplus/config.h"
+#include "siplus/error.hxx"
 
 namespace SIPLUS_NAMESPACE {
 namespace util {
@@ -42,6 +43,7 @@ using T_ = T;
 template<size_t N, size_t NO, typename T, size_t... I>
 std::tuple<T_<I, T>...> 
 constexpr get_parameters_first_parent_(
+    const std::string& name,
     const T& parent,
     const std::vector<T>& parameters,
     std::index_sequence<I...> p
@@ -54,28 +56,28 @@ constexpr get_parameters_first_parent_(
 
         if(num_params < N - 1) {
             std::stringstream ss;
-            ss << "Expected at least " << N << " parameters. Got " << num_params+1;
-            throw std::runtime_error{ss.str()};
+            ss << "Expected at least " << N << " parameters to '" << name << "'. Got " << num_params+1;
+            throw SIPlusException{SIPlusError::ERR_ARGUMENTS_INVALID, ss.str()};
         }
 
         if(num_params > N + NO - 1) {
             std::stringstream ss;
-            ss << "Expected at most " << N + NO << " parameters. Got " << num_params+1;
-            throw std::runtime_error{ss.str()};
+            ss << "Expected at most " << N + NO << " parameters to '" << name << "'. Got " << num_params+1;
+            throw SIPlusException{SIPlusError::ERR_ARGUMENTS_INVALID, ss.str()};
         }
 
         return get_parameters_first_parent_set<T, N + NO - 1, 1>(tuple, parameters);
     } else {
         if(num_params < N) {
             std::stringstream ss;
-            ss << "Expected at least " << N << " parameters. Got " << num_params;
-            throw std::runtime_error{ss.str()};
+            ss << "Expected at least " << N << " parameters to '" << name << "'. Got " << num_params;
+            throw SIPlusException{SIPlusError::ERR_ARGUMENTS_INVALID, ss.str()};
         }
 
         if(num_params > N + NO) {
             std::stringstream ss;
-            ss << "Expected at most " << N + NO << " parameters. Got " << num_params;
-            throw std::runtime_error{ss.str()};
+            ss << "Expected at most " << N + NO << " parameters to '" << name << "'. Got " << num_params;
+            throw SIPlusException{SIPlusError::ERR_ARGUMENTS_INVALID, ss.str()};
         }
 
         return get_parameters_first_parent_set<T, N + NO, 0>(tuple, parameters);
@@ -100,10 +102,11 @@ constexpr get_parameters_first_parent_(
  */
 template<size_t N, size_t NO = 0, typename T>
 auto constexpr get_parameters_first_parent(
+    std::string name,
     const T& parent,
     const std::vector<T>& parameters
 ) {
-    return detail::get_parameters_first_parent_<N, NO>(parent, parameters, std::make_index_sequence<N+NO>());
+    return detail::get_parameters_first_parent_<N, NO>(name, parent, parameters, std::make_index_sequence<N+NO>());
 }
 
 /**

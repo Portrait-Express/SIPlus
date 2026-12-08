@@ -12,6 +12,8 @@ namespace stl {
  * struct type_function - Function to get the type name of the parameter
  */
 struct SIPLUS_EXPORT type_function : Function {
+    type_function() : Function("type") {}
+
     virtual std::shared_ptr<ValueRetriever> value(
         std::shared_ptr<ValueRetriever> parent,
         std::vector<std::shared_ptr<ValueRetriever>> parameters

@@ -24,7 +24,7 @@ std::shared_ptr<ValueRetriever> type_function::value(
     std::shared_ptr<ValueRetriever> parent, 
     std::vector<std::shared_ptr<ValueRetriever>> parameters
 ) const {
-    auto [param] = util::get_parameters_first_parent<1>(parent, parameters);
+    auto [param] = aggregateParameters<1>(parent, parameters);
     return std::make_shared<type_retriever>(param);
 }
 

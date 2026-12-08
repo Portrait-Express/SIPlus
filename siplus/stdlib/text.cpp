@@ -143,7 +143,7 @@ str_func::value(
     std::shared_ptr<ValueRetriever> parent, 
     std::vector<std::shared_ptr<ValueRetriever>> parameters
 ) const {
-    auto [input] = util::get_parameters_first_parent<1>(parent, parameters);
+    auto [input] = aggregateParameters<1>(parent, parameters);
     return std::make_shared<str_impl>(input);
 }
 
@@ -158,7 +158,7 @@ std::shared_ptr<ValueRetriever> replace_function::value(
     std::shared_ptr<ValueRetriever> parent,
     std::vector<std::shared_ptr<ValueRetriever>> parameters
 ) const {
-    auto [input, target, value] = util::get_parameters_first_parent<3>(parent, parameters);
+    auto [input, target, value] = aggregateParameters<3>(parent, parameters);
     return std::make_shared<replace_function_impl>(input, target, value);
 }
 
@@ -183,7 +183,7 @@ std::shared_ptr<ValueRetriever> pad_end_function::value(
     std::shared_ptr<ValueRetriever> parent,
     std::vector<std::shared_ptr<ValueRetriever>> parameters
 ) const {
-    auto [input, length, padding] = util::get_parameters_first_parent<3>(parent, parameters);
+    auto [input, length, padding] = aggregateParameters<3>(parent, parameters);
     return std::make_shared<pad_end_impl>(input, length, padding);
 }
 
@@ -210,7 +210,7 @@ std::shared_ptr<ValueRetriever> pad_start_function::value(
     std::shared_ptr<ValueRetriever> parent,
     std::vector<std::shared_ptr<ValueRetriever>> parameters
 ) const {
-    auto [input, length, padding] = util::get_parameters_first_parent<3>(parent, parameters);
+    auto [input, length, padding] = aggregateParameters<3>(parent, parameters);
     return std::make_shared<pad_start_impl>(input, length, padding);
 }
 
@@ -241,7 +241,7 @@ std::shared_ptr<ValueRetriever> trim_function::value(
     std::shared_ptr<ValueRetriever> parent,
     std::vector<std::shared_ptr<ValueRetriever>> parameters
 ) const {
-    auto [input] = util::get_parameters_first_parent<1>(parent, parameters);
+    auto [input] = aggregateParameters<1>(parent, parameters);
     return std::make_shared<trim_impl>(input);
 }
 
@@ -264,7 +264,7 @@ std::shared_ptr<ValueRetriever> upper_function::value(
     std::shared_ptr<ValueRetriever> parent,
     std::vector<std::shared_ptr<ValueRetriever>> parameters
 ) const {
-    auto [input] = util::get_parameters_first_parent<1>(parent, parameters); 
+    auto [input] = aggregateParameters<1>(parent, parameters); 
     return std::make_shared<upper_impl>(input);
 }
 
@@ -283,7 +283,7 @@ std::shared_ptr<ValueRetriever> lower_function::value(
     std::shared_ptr<ValueRetriever> parent,
     std::vector<std::shared_ptr<ValueRetriever>> parameters
 ) const {
-    auto [input] = util::get_parameters_first_parent<1>(parent, parameters);
+    auto [input] = aggregateParameters<1>(parent, parameters);
     return std::make_shared<lower_impl>(input);
 }
 
@@ -303,7 +303,7 @@ split_function::value(
     std::shared_ptr<ValueRetriever> parent,
     std::vector<std::shared_ptr<ValueRetriever>> parameters
 ) const {
-    auto [input, delim] = util::get_parameters_first_parent<2>(parent, parameters);
+    auto [input, delim] = aggregateParameters<2>(parent, parameters);
     return std::make_shared<split_impl>(input, delim);
 }
 
@@ -338,7 +338,7 @@ substr_function::value(
     std::shared_ptr<ValueRetriever> parent,
     std::vector<std::shared_ptr<ValueRetriever>> parameters
 ) const {
-    auto [input, begin, end] = util::get_parameters_first_parent<2, 1>(parent, parameters);
+    auto [input, begin, end] = aggregateParameters<2, 1>(parent, parameters);
     return std::make_shared<substr_impl>(input, begin, end);
 }
 

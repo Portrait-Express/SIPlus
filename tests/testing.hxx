@@ -30,9 +30,9 @@ TestCategory *make_category_##name() {  \
 #define CATEGORY(name) _MAKE_CATEGORY(name, nullptr)
 #define CATEGORY_SUB(name, parent) _MAKE_CATEGORY(name, make_category_##parent())
 
-#define TEST(name, category) void Test##name##Impl(TestingContext *t); \
-TestDescriptor *Test##name = new TestDescriptor(test_detail::make_category_##category(), #name, TestDescriptor::impl_type{Test##name##Impl}); \
-void Test##name##Impl(TestingContext *t)
+#define TEST(name, category) void Test##category##name##Impl(TestingContext *t); \
+TestDescriptor *Test##category##name = new TestDescriptor(test_detail::make_category_##category(), #name, TestDescriptor::impl_type{Test##category##name##Impl}); \
+void Test##category##name##Impl(TestingContext *t)
 
 #define RUN_CATEGORY(name) test_detail::make_category_##name()->run_all()
 
@@ -370,9 +370,12 @@ void expect(bool condition, std::string message);
 
 void expression(
     const std::string& expression, 
-    const SIPLUS_NAMESPACE::UnknownDataTypeContainer& expected,
-    const SIPLUS_NAMESPACE::UnknownDataTypeContainer& defaultData 
+    const SIPlus::UnknownDataTypeContainer& expected,
+    const SIPlus::UnknownDataTypeContainer& defaultData = {},
+    const std::unordered_map<std::string, SIPlus::UnknownDataTypeContainer> extra = {}
 );
+
+void to_throw(const std::function<void()> callback, std::string message);
 
 /**
  * @brief Compare two lists of values and ensure that they both contain the 
@@ -468,13 +471,15 @@ void conversion(From&& from, const typename T::data_type& to) {
 
 SIPLUS_NAMESPACE::UnknownDataTypeContainer do_expression(
     const std::string& expression, 
-    const SIPLUS_NAMESPACE::UnknownDataTypeContainer& defaultData = SIPLUS_NAMESPACE::UnknownDataTypeContainer{}
+    const SIPLUS_NAMESPACE::UnknownDataTypeContainer& defaultData = SIPLUS_NAMESPACE::UnknownDataTypeContainer{},
+    const std::unordered_map<std::string, SIPlus::UnknownDataTypeContainer> extra = {}
 );
 
 template<typename T> requires (!expect::detail::is_data_container<T>)
 SIPLUS_NAMESPACE::UnknownDataTypeContainer do_expression(
     const std::string& expression, 
-    T&& defaultData
+    T&& defaultData,
+    const std::unordered_map<std::string, SIPlus::UnknownDataTypeContainer> extra = {}
 ) {
     return do_expression(expression, SIPLUS_NAMESPACE::make_data(std::forward<T>(defaultData)));
 }

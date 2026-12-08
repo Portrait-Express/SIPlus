@@ -158,14 +158,22 @@ std::string stringify_exception(std::exception_ptr ex) {
 // expect
 //==================
 
-SIPLUS_NAMESPACE::UnknownDataTypeContainer do_expression(
+UnknownDataTypeContainer do_expression(
     const std::string& expression, 
-    const SIPLUS_NAMESPACE::UnknownDataTypeContainer& defaultData
+    const UnknownDataTypeContainer& defaultData,
+    const Extras extra
 ) {
     Parser parser;
+    ParseOpts opts;
 
-    auto retriever = parser.get_expression(expression);
-    return retriever->retrieve(*parser.context().builder().use_default(defaultData).build());
+    if(extra.size() > 0) {
+        for(auto [key, value] : extra) {
+            opts.globals.push_back(key);
+        }
+    }
+
+    auto retriever = parser.get_expression(expression, opts);
+    return retriever->invoke(defaultData, extra);
 }
 
 void expect::expect(bool condition, std::string message) {
@@ -177,13 +185,21 @@ void expect::expect(bool condition, std::string message) {
 void expect::expression(
     const std::string& expression, 
     const SIPlus::UnknownDataTypeContainer& expected,
-    const SIPlus::UnknownDataTypeContainer& defaultData = UnknownDataTypeContainer{}
+    const SIPlus::UnknownDataTypeContainer& defaultData,
+    const std::unordered_map<std::string, UnknownDataTypeContainer> extra
 ) {
-    auto result = do_expression(expression, defaultData);
+    auto result = do_expression(expression, defaultData, extra);
     if(result != expected) {
         throw TestFailure{util::to_string(
             "Expected the result of '", expression, "' to equal ", expected, ". "
             "Recieved ", result, "."
         )};
     }
+}
+
+void expect::to_throw(const std::function<void()> callback, std::string message) {
+    try {
+        callback();
+        throw std::runtime_error{message};
+    } catch(...) { }
 }

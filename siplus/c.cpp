@@ -1,12 +1,14 @@
-#include "siplus/csiplus.h"
-#include "siplus/context.hxx"
-#include "siplus/parser.hxx"
-#include "siplus/util.hxx"
 #include <cassert>
 #include <cstring>
 #include <exception>
 #include <memory>
+#include <numeric>
 #include <type_traits>
+
+#include "siplus/csiplus.h"
+#include "siplus/context.hxx"
+#include "siplus/parser.hxx"
+#include "siplus/util.hxx"
 
 #define __STR(x) #x
 #define STR(x) __STR(x)
@@ -31,7 +33,7 @@
 #define _SIPLUS_NOT_NULL_1(var) __SIPLUS_NOT_NULL(var)
 #define SIPLUS_NOT_NULL(...) CONCAT_EX(_SIPLUS_NOT_NULL_, COUNT(__VA_ARGS__))(__VA_ARGS__)
 
-#define SIPLUS_TRY(body) { try { body } catch(std::exception& e) { return siplus_error_set(SIPLUS_INVOKE_ERROR, e.what()); } }
+#define SIPLUS_TRY(body) { try { body } catch(std::exception& e) { return setException(&e); } }
 
 using namespace SIPLUS_NAMESPACE;
 
@@ -90,8 +92,8 @@ struct _SIPlusParserContext {
     std::shared_ptr<SIPlusParserContext> context;
 };
 
-struct _SIPlusTextConstructor {
-    std::shared_ptr<text::TextConstructor> constructor;
+struct _SIPlusTemplate {
+    std::unique_ptr<Template> constructor;
 };
 
 struct _SIPlusValueRetriever {
@@ -100,10 +102,6 @@ struct _SIPlusValueRetriever {
 
 struct _SIPlusParseOpts {
     ParseOpts opts;
-};
-
-struct _SIPlusInvocationContextBuilder {
-    ContextInvocationContextBuilder builder;
 };
 
 struct _SIPlusInvocationContext {
@@ -116,6 +114,10 @@ struct _SIPlusIterator {
 
 struct _SIPlusFunction {
     std::shared_ptr<Function> function;
+};
+
+struct _SIPlusExpression {
+    std::unique_ptr<Expression> expression;
 };
 
 namespace {
@@ -158,10 +160,11 @@ UnknownDataTypeContainer CValueRetriever::retrieve(InvocationContext& value) con
 
 struct CFunction : Function {
     CFunction(
+        std::string name,
         void *data,
         SIPlusFunctionValue impl,
         SIPlusDataDeleterCallback deleter
-    ) : data(data), impl(impl), deleter(deleter) {}
+    ) : Function(name), data(data), impl(impl), deleter(deleter) {}
 
     std::shared_ptr<ValueRetriever> value(
         std::shared_ptr<ValueRetriever> parent,
@@ -564,14 +567,49 @@ const SIPlusTypeInfo *siplus_type_new_internal() {
     return cconvert(new std::shared_ptr<TypeInfo>(new T()));
 }
 
+ParseOpts translateCParseOpts(SIPlusParseOpts *cOpts) {
+    ParseOpts opts{};
+
+    for(int i = 0; i < cOpts->nGlobals; i++) {
+        opts.globals.push_back(cOpts->globals[i]);
+    }
+
+    return opts;
+}
+
+UnknownDataTypeContainer getDefaultDataFromInvokeOpts(SIPlusUnknownDataContainer *defaultData) {
+    if(defaultData) {
+        return *defaultData->container;
+    }
+
+    return UnknownDataTypeContainer{};
+}
+
+Extras getGlobalsFromInvokeOpts(size_t nGlobals, SIPlusInvocationGlobal **globals) {
+    Extras result;
+
+    for(int i = 0; i < nGlobals; i++) {
+        auto global = globals[i];
+        result[global->name] = *global->data->container;
+    }
+
+    return result;
+}
+
+int setException(std::exception *ex) {
+    if(auto siplusEx = dynamic_cast<SIPlusException*>(ex); siplusEx != nullptr) {
+        return siplus_error_set((int)siplusEx->code, siplusEx->what());
+    } else {
+        return siplus_error_set(SIPLUS_ERR, ex->what());
+    }
+}
+
 } /* namespace anonymous */
 
 
 
 
 extern "C" {
-
-
 
 void siplus_string_delete(const char *ptr) {
     if(!ptr) { return; }
@@ -619,36 +657,37 @@ int siplus_parser_context(SIPlusContext **context, SIPlusParser *parser) {
     return siplus_error_set(SIPLUS_OK);
 }
 
-int siplus_parser_get_interpolation(
-    SIPlusTextConstructor **constructor, SIPlusParser *parser, const char *text, SIPlusParseOpts *opts) {
+int siplus_parser_parse_template(
+    SIPlusTemplate **constructor, 
+    SIPlusParser *parser, 
+    const char *text, 
+    SIPlusParseOpts *opts
+) SIPLUS_TRY({     
     SIPLUS_NOT_NULL(constructor, parser, text);
 
+    auto result = parser->parser.get_interpolation(text, translateCParseOpts(opts));
+    *constructor = new _SIPlusTemplate{
+        .constructor = std::move(result)
+    };
 
-    try {
-        auto result = parser->parser.get_interpolation(text, opts ? opts->opts : ParseOpts{});
-        *constructor = new _SIPlusTextConstructor{
-            std::make_shared<text::TextConstructor>(result)
-        };
-        return siplus_error_set(SIPLUS_OK);
-    } catch(std::exception& e) {
-        return siplus_error_set(SIPLUS_PARSE_ERROR, e.what());
-    }
-}
+    return siplus_error_set(SIPLUS_OK);
+})
 
-int siplus_parser_get_expression(
-    SIPlusValueRetriever **retriever, SIPlusParser *parser, const char *expr, SIPlusParseOpts *opts) {
+int siplus_parser_parse_expression(
+    SIPlusExpression **retriever, 
+    SIPlusParser *parser, 
+    const char *expr, 
+    SIPlusParseOpts *opts
+) SIPLUS_TRY({
     SIPLUS_NOT_NULL(retriever, parser, expr);
 
-    *retriever = new _SIPlusValueRetriever();
+    auto result = parser->parser.get_expression(expr, translateCParseOpts(opts));
+    *retriever = new _SIPlusExpression{
+        .expression = std::move(result)
+    };
 
-    try {
-        auto result = parser->parser.get_expression(expr, opts ? opts->opts : ParseOpts{});
-        (*retriever)->retriever = result;
-        return siplus_error_set(SIPLUS_OK);
-    } catch(std::exception& e) {
-        return siplus_error_set(SIPLUS_PARSE_ERROR, e.what());
-    }
-}
+    return siplus_error_set(SIPLUS_OK);
+})
 
 void siplus_parser_delete(SIPlusParser *parser) {
     if(!parser) return;
@@ -659,14 +698,74 @@ void siplus_parser_delete(SIPlusParser *parser) {
 
 
 
-int siplus_value_create(SIPlusValueRetriever **retriever, void* context, SIPlusRetrieverImpl impl, SIPlusDataDeleterCallback deleter) {
+int siplus_template_construct(
+    char **text, 
+    SIPlusTemplate *constructor, 
+    SIPlusUnknownDataContainer *defaultData, 
+    size_t nGlobals, 
+    SIPlusInvocationGlobal **globals
+) SIPLUS_TRY({
+    SIPLUS_NOT_NULL(text, constructor);
+
+    auto result = constructor->constructor->construct(
+        getDefaultDataFromInvokeOpts(defaultData),
+        getGlobalsFromInvokeOpts(nGlobals, globals)
+    );
+
+    *text = new char[result.size() + 1];
+    strncpy(*text, result.c_str(), result.size());
+    (*text)[result.size()] = 0; //Null terminate that bitch
+    
+    return siplus_error_set(SIPLUS_OK);
+})
+
+void siplus_template_delete(SIPlusTemplate *template_) {
+    if(!template_) return;
+    delete template_;
+}
+
+
+
+int siplus_expression_invoke(
+    SIPlusUnknownDataContainer **result, 
+    SIPlusExpression *expression, 
+    SIPlusUnknownDataContainer *defaultData, 
+    size_t nGlobals, 
+    SIPlusInvocationGlobal **globals
+) SIPLUS_TRY({
+    SIPLUS_NOT_NULL(result, expression);
+
+    auto data = expression->expression->invoke(
+        getDefaultDataFromInvokeOpts(defaultData),
+        getGlobalsFromInvokeOpts(nGlobals, globals)
+    );
+
+    *result = new SIPlusUnknownDataContainer{
+        .container = std::make_unique<UnknownDataTypeContainer>(data)
+    };
+    
+    return siplus_error_set(SIPLUS_OK);
+})
+
+void siplus_expression_delete(SIPlusExpression *expression) {
+    delete expression;
+}
+
+
+
+int siplus_value_create(
+    SIPlusValueRetriever **retriever, 
+    void* context, 
+    SIPlusRetrieverImpl impl, 
+    SIPlusDataDeleterCallback deleter
+) SIPLUS_TRY({
     SIPLUS_NOT_NULL(impl);
 
     *retriever = new _SIPlusValueRetriever();
     (*retriever)->retriever = std::make_shared<CValueRetriever>(context, impl, deleter);
 
     return siplus_error_set(SIPLUS_OK);
-}
+})
 
 void *siplus_value_data_ptr(SIPlusValueRetriever *value) {
     if(!value) return nullptr;
@@ -679,18 +778,16 @@ void *siplus_value_data_ptr(SIPlusValueRetriever *value) {
     }
 }
 
-int siplus_value_retrieve(SIPlusUnknownDataContainer **data, SIPlusValueRetriever *value, SIPlusInvocationContext *context) {
+int siplus_value_retrieve(SIPlusUnknownDataContainer **data, SIPlusValueRetriever *value, SIPlusInvocationContext *context) SIPLUS_TRY({
     SIPLUS_NOT_NULL(value);
 
-    try {
-        auto result = value->retriever->retrieve(*context->context);
-        *data = new _SIPlusUnknownDataContainer();
-        (*data)->container = std::make_unique<UnknownDataTypeContainer>(result);
-        return siplus_error_set(SIPLUS_OK);
-    } catch(std::exception& e) {
-        return siplus_error_set(SIPLUS_INVOKE_ERROR, e.what());
-    }
-}
+    auto result = value->retriever->retrieve(*context->context);
+    *data = new _SIPlusUnknownDataContainer{
+        .container = std::make_unique<UnknownDataTypeContainer>(result)
+    };
+
+    return siplus_error_set(SIPLUS_OK);
+})
 
 void siplus_value_unref(SIPlusValueRetriever *retriever) {
     if(!retriever) return;
@@ -700,33 +797,24 @@ void siplus_value_unref(SIPlusValueRetriever *retriever) {
 
 
 
-int siplus_text_construct(char **text, SIPlusTextConstructor *constructor, SIPlusInvocationContext *context) {
-    SIPLUS_NOT_NULL(constructor);
-
-    try {
-        auto result = constructor->constructor->construct_with(context->context);
-        *text = new char[result.size() + 1];
-        strncpy(*text, result.c_str(), result.size());
-        (*text)[result.size()] = 0; //Null terminate that bitch
-        return siplus_error_set(SIPLUS_OK);
-    } catch(std::exception& e) {
-        return siplus_error_set(SIPLUS_INVOKE_ERROR, e.what());
-    }
-
-}
-
-void siplus_text_unref(SIPlusTextConstructor *parser) {
-    if(!parser) return;
-    delete parser;
-}
-
-
-
-int siplus_function_create(SIPlusFunction **function, void *data, SIPlusFunctionValue value, SIPlusDataDeleterCallback deleter) {
+int siplus_function_create(SIPlusFunction **function, const char *name, void *data, SIPlusFunctionValue value, SIPlusDataDeleterCallback deleter) {
     SIPLUS_NOT_NULL(function, value);
 
-    auto func = std::make_shared<CFunction>(data, value, deleter);
+    auto func = std::make_shared<CFunction>(name, data, value, deleter);
     *function = new _SIPlusFunction { .function = func };
+
+    return SIPLUS_OK;
+}
+
+int siplus_function_name(char **name, SIPlusFunction *function) {
+    SIPLUS_NOT_NULL(name, function);
+
+    const auto nameString = function->function->name;
+
+    *name = new char[nameString.size() + 1];
+    strncpy(*name, nameString.data(), nameString.size());
+    (*name)[nameString.size()] = 0;
+
     return SIPLUS_OK;
 }
 
@@ -741,7 +829,7 @@ void *siplus_function_data_ptr(SIPlusFunction *function) {
     }
 }
 
-int siplus_function_value(SIPlusValueRetriever **retriever, SIPlusFunction *function, SIPlusValueRetriever *parent, int paramc, SIPlusValueRetriever **params) {
+int siplus_function_value(SIPlusValueRetriever **retriever, SIPlusFunction *function, SIPlusValueRetriever *parent, int paramc, SIPlusValueRetriever **params) SIPLUS_TRY({
     SIPLUS_NOT_NULL(retriever, function);
 
     if(paramc > 0 && params == nullptr) {
@@ -760,16 +848,11 @@ int siplus_function_value(SIPlusValueRetriever **retriever, SIPlusFunction *func
         paramsPtr[i] = params[i]->retriever;
     }
 
-    try {
-        auto result = function->function->value(parentPtr, paramsPtr);
+    auto result = function->function->value(parentPtr, paramsPtr);
+    *retriever = new _SIPlusValueRetriever(result);
 
-        *retriever = new _SIPlusValueRetriever(result);
-
-        return SIPLUS_OK;
-    } catch(std::exception e) {
-        return siplus_error_set(SIPLUS_INVOKE_ERROR, e.what());
-    }
-}
+    return siplus_error_set(SIPLUS_OK);
+})
 
 void siplus_function_unref(SIPlusFunction *function) {
     if(!function) return;
@@ -779,31 +862,10 @@ void siplus_function_unref(SIPlusFunction *function) {
 
 
 
-
-SIPlusParseOpts *siplus_parse_opts_new() {
-    return new _SIPlusParseOpts();
-}
-
-int siplus_parse_opts_add_global(SIPlusParseOpts *opts, const char *name) {
-    SIPLUS_NOT_NULL(opts, name);
-
-    opts->opts.globals.emplace_back(name);
-
-    return siplus_error_set(SIPLUS_OK);
-}
-
-void siplus_parse_opts_delete(SIPlusParseOpts *opts) {
-    if(!opts) return;
-    delete opts;
-}
-
-
-
-
-int siplus_context_add_function(SIPlusContext *parser, const char *name, SIPlusFunction *function) {
+int siplus_context_add_function(SIPlusContext *parser, SIPlusFunction *function) {
     SIPLUS_NOT_NULL(parser, function);
 
-    parser->context->emplace_function(name, function->function);
+    parser->context->emplace_function(function->function);
     return siplus_error_set(SIPLUS_OK);
 }
 
@@ -813,43 +875,9 @@ int siplus_context_use_stl(SIPlusContext *context) {
     return siplus_error_set(SIPLUS_OK, NULL);
 }
 
-int siplus_context_builder(SIPlusInvocationContextBuilder **builder, SIPlusContext *context) {
-    SIPLUS_NOT_NULL(context, builder);
-    *builder = new _SIPlusInvocationContextBuilder{context->context->builder()};
-    return siplus_error_set(SIPLUS_OK);
-}
-
 void siplus_context_unref(SIPlusContext *context) {
     if(!context) return;
     delete context;
-}
-
-
-
-
-int siplus_icbuilder_with(SIPlusInvocationContextBuilder *builder, const char *name, SIPlusUnknownDataContainer *container) {
-    SIPLUS_NOT_NULL(builder, name, container);
-
-    builder->builder.with(name, *container->container);
-    return siplus_error_set(SIPLUS_OK);
-}
-
-int siplus_icbuilder_default(SIPlusInvocationContextBuilder *builder, SIPlusUnknownDataContainer *container) {
-    SIPLUS_NOT_NULL(builder, container);
-
-    builder->builder.use_default(*container->container);
-    return siplus_error_set(SIPLUS_OK);
-}
-
-int siplus_icbuilder_build(SIPlusInvocationContext **context, SIPlusInvocationContextBuilder *builder) {
-    SIPLUS_NOT_NULL(context, builder);
-    *context = new SIPlusInvocationContext(builder->builder.build());
-    return siplus_error_set(SIPLUS_OK);
-}
-
-void siplus_icbuilder_delete(SIPlusInvocationContextBuilder *builder) {
-    if(!builder) return;
-    delete builder;
 }
 
 

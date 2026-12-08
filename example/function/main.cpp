@@ -6,13 +6,15 @@
 using namespace SIPLUS_NAMESPACE;
 
 struct access_func : Function {
-    access_func(std::shared_ptr<SIPlusParserContext> context) : context_(context) {}
+    access_func(std::shared_ptr<SIPlusParserContext> context) 
+        // We pass the name of this function to the Function::Function constructor
+        : Function("access"), context_(context) {}
 
     std::shared_ptr<ValueRetriever> value(
         std::shared_ptr<ValueRetriever> parent, 
         std::vector<std::shared_ptr<ValueRetriever>> parameters
     ) const override {
-        auto [ input, fieldName ] = util::get_parameters_first_parent<2>(parent ,parameters);
+        auto [ input, fieldName ] = aggregateParameters<2>(parent ,parameters);
         return std::make_shared<impl>(context_.lock(), input, fieldName);
     }
 
@@ -58,19 +60,14 @@ int main(int, char**) {
     Parser p;
     
     //Emplace our custom function
-    p.context().emplace_function<access_func>("access", p.context().shared_from_this());
+    p.context().emplace_function<access_func>(p.context().shared_from_this());
     
     //Or:
     //p.context().emplace_function("access", std::make_shared<access_func>(p.context().shared_from_this()));
 
     auto constructor = p.get_interpolation(templateText);
+    auto constructed = constructor->construct(make_data(person));
 
-    auto data = p.context()
-        .builder()
-        .use_default(make_data(person))
-        .build();
-
-    auto constructed = constructor.construct_with(data);
     std::cout 
         << "Template: " << templateText << '\n'
         << "Result:   " << constructed << std::endl;

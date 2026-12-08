@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <format>
 #include <functional>
 #include <memory>
 #include <sstream>
@@ -7,6 +8,7 @@
 
 #include "siplus/context.hxx"
 #include "siplus/stl/functions/iterable.hxx"
+#include "siplus/error.hxx"
 #include "siplus/util.hxx"
 
 namespace SIPLUS_NAMESPACE {
@@ -80,26 +82,15 @@ struct each_impl : public ValueRetriever {
 
     UnknownDataTypeContainer 
     retrieve(InvocationContext& value) const override {
-        UnknownDataTypeContainer iterable = input_->retrieve(value);
-        if(!iterable.is_iterable()) {
-            throw std::runtime_error{util::to_string(
-                "Type '", iterable.type->name(), "' used in 'each' is not iterable."
-            )};
-        }
-
+        auto callback = expr_->retrieve(value);
+        auto iterable = input_->retrieve(value);
         auto iterator = iterable.iterate();
 
         UnknownDataTypeContainer last;
         while(iterator->more()) {
             iterator->next();
 
-            auto current = iterator->current();
-
-            auto scope = wrap_scope(value.shared_from_this())
-                .use_default(current)
-                .build();
-
-            last = expr_->retrieve(*scope);
+            last = callback(value, { iterator->current() });
         }
 
         return last;
@@ -114,33 +105,31 @@ struct all_impl : public ValueRetriever {
     all_impl (
         std::shared_ptr<ValueRetriever> input,
         std::shared_ptr<ValueRetriever> predicate
-    ) : input_(input), predicate_(predicate) {
-    }
+    ) : input_(input), predicate_(predicate) { }
 
     UnknownDataTypeContainer 
     retrieve(InvocationContext& value) const override {
-        UnknownDataTypeContainer iterable = input_->retrieve(value);
-        if(!iterable.is_iterable()) {
-            throw std::runtime_error{util::to_string(
-                "Type '", iterable.type->name(), "' used in 'all' is not iterable."
-            )};
+        UnknownDataTypeContainer predicate;
+        if(predicate_) {
+            predicate = predicate_->retrieve(value);
         }
 
+        auto iterable = input_->retrieve(value);
         auto iterator = iterable.iterate();
 
         while(iterator->more()) {
             iterator->next();
 
-            auto current = iterator->current();
+            if(predicate) {
+                auto predicateResult = predicate(value, { iterator->current() });
 
-            auto scope = wrap_scope(value.shared_from_this())
-                .use_default(current)
-                .build();
-
-            auto predicateResult = predicate_->retrieve(*scope);
-
-            if(!predicateResult.convert<types::BoolType>().as<types::BoolType>()) {
-                return make_data(false);
+                if(!predicateResult) {
+                    return make_data(false);
+                }
+            } else {
+                if(!iterator->current()) {
+                    return make_data(false);
+                }
             }
         }
 
@@ -156,33 +145,31 @@ struct any_impl : public ValueRetriever {
     any_impl (
         std::shared_ptr<ValueRetriever> input,
         std::shared_ptr<ValueRetriever> predicate
-    ) : input_(input), predicate_(predicate) {
-    }
+    ) : input_(input), predicate_(predicate) { }
 
     UnknownDataTypeContainer 
     retrieve(InvocationContext& value) const override {
-        UnknownDataTypeContainer iterable = input_->retrieve(value);
-        if(!iterable.is_iterable()) {
-            throw std::runtime_error{util::to_string(
-                "Type '", iterable.type->name(), "' used in 'any' is not iterable."
-            )};
+        UnknownDataTypeContainer predicate;
+        if(predicate_) {
+            predicate = predicate_->retrieve(value);
         }
 
+        auto iterable = input_->retrieve(value);
         auto iterator = iterable.iterate();
 
         while(iterator->more()) {
             iterator->next();
 
-            auto current = iterator->current();
-
-            auto scope = wrap_scope(value.shared_from_this())
-                .use_default(current)
-                .build();
-
-            auto predicateResult = predicate_->retrieve(*scope);
-
-            if(predicateResult.convert<types::BoolType>().as<types::BoolType>()) {
-                return make_data(true);
+            if(predicate) {
+                auto result = predicate(value, { iterator->current() });
+                
+                if(result) {
+                    return make_data(true);
+                }
+            } else {
+                if(iterator->current()) {
+                    return make_data(true);
+                }
             }
         }
 
@@ -196,11 +183,23 @@ private:
 
 struct sort_impl;
 
-bool do_comparator(const sort_impl& retriever, std::shared_ptr<InvocationContext> context,
-    UnknownDataTypeContainer& lhs, UnknownDataTypeContainer& rhs);
+bool do_comparator(
+    const UnknownDataTypeContainer& comparator, 
+    std::shared_ptr<InvocationContext> context,
+    UnknownDataTypeContainer& lhs, 
+    UnknownDataTypeContainer& rhs
+) {
+    auto result = comparator(*context, { lhs, rhs });
+    auto cmp = result.convert<types::IntegerType>().as<types::IntegerType>();
+    return cmp < 0;
+}
 
-bool do_default(const sort_impl& retriever, std::shared_ptr<InvocationContext> context,
-    UnknownDataTypeContainer& lhs, UnknownDataTypeContainer& rhs);
+bool do_default(
+    UnknownDataTypeContainer& lhs, 
+    UnknownDataTypeContainer& rhs
+) {
+    return lhs.compare(rhs) < 0;
+}
 
 struct sort_impl : ValueRetriever {
     sort_impl(
@@ -208,54 +207,43 @@ struct sort_impl : ValueRetriever {
         std::shared_ptr<ValueRetriever> comparator
     ) : list_(list), comparator_(comparator) {}
 
-    friend bool do_comparator(
-        const sort_impl& retriever, 
-        std::shared_ptr<InvocationContext> context,
-        UnknownDataTypeContainer& lhs, 
-        UnknownDataTypeContainer& rhs
-    ) {
-        auto wrapped = wrap_scope(context)
-            .use_default(make_data(types::ArrayType::data_type{lhs, rhs}))
-            .build();
-
-        auto result = retriever.comparator_->retrieve(*wrapped);
-
-        return result < make_data(0);
-    }
-
-    friend bool do_default(
-        const sort_impl& retriever, 
-        std::shared_ptr<InvocationContext> context,
-        UnknownDataTypeContainer& lhs, 
-        UnknownDataTypeContainer& rhs
-    ) {
-        return lhs.compare(rhs) < 0;
-    }
-
     UnknownDataTypeContainer 
     retrieve(InvocationContext &value) const override {
         auto list = list_->retrieve(value);
-        auto& input = list.as<types::ArrayType>();
+        if(!list.is<types::ArrayType>()) {
+            throw SIPlusException{
+                SIPlusError::ERR_ARGUMENTS_INVALID,
+                std::format("Expected list to be of type 'array' for 'sort'. Got '{}'.", 
+                            list.type->name())
+            };
+        }
         
-        types::ArrayType::data_type arr = input;
+        auto& arr = list.as<types::ArrayType>();
 
-        std::sort(arr.begin(), arr.end(), 
-                  comparator_ ? bind(do_default, value) : bind(do_comparator, value)
+        std::function<bool (UnknownDataTypeContainer&, UnknownDataTypeContainer&)> comparator;
+        if(comparator_) {
+            auto comparatorVal = comparator_->retrieve(value);
+            comparator = std::bind(
+                do_comparator, 
+                comparatorVal, 
+                value.shared_from_this(), 
+                std::placeholders::_1, 
+                std::placeholders::_2
+            );
+        } else {
+            comparator = do_default;
+        }
+        
+        std::sort(
+            arr.begin(), 
+            arr.end(), 
+            comparator
         );
 
         return make_data(arr);
     }
 
 private:
-    std::function<bool (UnknownDataTypeContainer&, UnknownDataTypeContainer&)> 
-        
-    bind(
-        std::function<bool (const sort_impl&, std::shared_ptr<InvocationContext>, UnknownDataTypeContainer&, UnknownDataTypeContainer&)> comparator,
-        InvocationContext& context
-    ) const {
-        return std::bind(comparator, *this, context.shared_from_this(), std::placeholders::_1, std::placeholders::_2);
-    }
-
     std::shared_ptr<ValueRetriever> list_;
     std::shared_ptr<ValueRetriever> comparator_;
 };
@@ -411,16 +399,15 @@ map_func::value(
     std::shared_ptr<ValueRetriever> parent, 
     std::vector<std::shared_ptr<ValueRetriever>> parameters
 ) const {
-    auto [input, expr] = util::get_parameters_first_parent<2>(parent, parameters);
+    auto [input, expr] = aggregateParameters<2>(parent, parameters);
     return std::make_shared<map_impl>(input, expr);
 }
 
 UnknownDataTypeContainer
 map_impl::retrieve(InvocationContext& val) const {
-    using vec_type = std::vector<UnknownDataTypeContainer>;
-
-    std::unique_ptr<vec_type> ret = std::make_unique<vec_type>();
-    UnknownDataTypeContainer iterable = input_->retrieve(val);
+    auto ret = std::make_unique<types::ArrayType::data_type>();
+    auto iterable = input_->retrieve(val);
+    auto callback = map_expr_->retrieve(val);
 
     auto iterator = iterable.iterate();
 
@@ -428,12 +415,7 @@ map_impl::retrieve(InvocationContext& val) const {
     while(more) {
         iterator->next();
 
-        auto current = iterator->current();
-
-        auto scope = wrap_scope(val.shared_from_this()).use_default(current).build();
-        auto mapped_val = map_expr_->retrieve(*scope);
-
-        ret->push_back(mapped_val);
+        ret->push_back(callback(val, { iterator->current() }));
 
         more = iterator->more();
     }
@@ -446,7 +428,7 @@ length_func::value(
     std::shared_ptr<ValueRetriever> parent, 
     std::vector<std::shared_ptr<ValueRetriever>> parameters
 ) const {
-    auto [input] = util::get_parameters_first_parent<1>(parent, parameters);
+    auto [input] = aggregateParameters<1>(parent, parameters);
     return std::make_shared<length_impl>(input);
 }
 
@@ -476,7 +458,7 @@ join_func::value(
     std::shared_ptr<ValueRetriever> parent, 
     std::vector<std::shared_ptr<ValueRetriever>> parameters
 ) const {
-    auto [input, delim] = util::get_parameters_first_parent<2>(parent, parameters);
+    auto [input, delim] = aggregateParameters<2>(parent, parameters);
     return std::make_shared<join_impl>(input, delim);
 }
 
@@ -511,7 +493,7 @@ contains_func::value(
     std::shared_ptr<ValueRetriever> parent, 
     std::vector<std::shared_ptr<ValueRetriever>> parameters
 ) const {
-    auto [input, delim] = util::get_parameters_first_parent<2>(parent, parameters);
+    auto [input, delim] = aggregateParameters<2>(parent, parameters);
     return std::make_shared<contains_impl>(input, delim);
 }
 
@@ -543,7 +525,7 @@ each_func::value(
     std::shared_ptr<ValueRetriever> parent, 
     std::vector<std::shared_ptr<ValueRetriever>> parameters
 ) const {
-    auto [list, expr] = util::get_parameters_first_parent<2>(parent, parameters);
+    auto [list, expr] = aggregateParameters<2>(parent, parameters);
     return std::make_shared<each_impl>(list, expr);
 }
 
@@ -552,7 +534,7 @@ all_func::value(
     std::shared_ptr<ValueRetriever> parent, 
     std::vector<std::shared_ptr<ValueRetriever>> parameters
 ) const {
-    auto [list, pred] = util::get_parameters_first_parent<2>(parent, parameters);
+    auto [list, pred] = aggregateParameters<1, 1>(parent, parameters);
     return std::make_shared<all_impl>(list, pred);
 }
 
@@ -561,7 +543,7 @@ any_func::value(
     std::shared_ptr<ValueRetriever> parent, 
     std::vector<std::shared_ptr<ValueRetriever>> parameters
 ) const {
-    auto [list, pred] = util::get_parameters_first_parent<2>(parent, parameters);
+    auto [list, pred] = aggregateParameters<1, 1>(parent, parameters);
     return std::make_shared<any_impl>(list, pred);
 }
 
@@ -570,7 +552,7 @@ sort_func::value(
     std::shared_ptr<ValueRetriever> parent, 
     std::vector<std::shared_ptr<ValueRetriever>> parameters
 ) const {
-    auto [list, comparator] = util::get_parameters_first_parent<1, 1>(parent, parameters);
+    auto [list, comparator] = aggregateParameters<1, 1>(parent, parameters);
     return std::make_shared<sort_impl>(list, comparator);
 }
 
@@ -579,7 +561,7 @@ UniqueFunction::value(
     std::shared_ptr<ValueRetriever> parent, 
     std::vector<std::shared_ptr<ValueRetriever>> parameters
 ) const {
-    auto [items] = util::get_parameters_first_parent<1>(parent, parameters);
+    auto [items] = aggregateParameters<1>(parent, parameters);
     return std::make_shared<UniqueFuncImpl>(items);
 }
 
@@ -588,7 +570,7 @@ FlatFunction::value(
     std::shared_ptr<ValueRetriever> parent, 
     std::vector<std::shared_ptr<ValueRetriever>> parameters
 ) const {
-    auto [items] = util::get_parameters_first_parent<1>(parent, parameters);
+    auto [items] = aggregateParameters<1>(parent, parameters);
     return std::make_shared<FlatFuncImpl>(items);
 }
 
@@ -597,7 +579,7 @@ ConcatFunction::value(
     std::shared_ptr<ValueRetriever> parent, 
     std::vector<std::shared_ptr<ValueRetriever>> parameters
 ) const {
-    auto [first, second] = util::get_parameters_first_parent<2>(parent, parameters);
+    auto [first, second] = aggregateParameters<2>(parent, parameters);
     return std::make_shared<ConcatFuncImpl>(first, second);
 }
 
@@ -606,7 +588,7 @@ FirstFunction::value(
     std::shared_ptr<ValueRetriever> parent, 
     std::vector<std::shared_ptr<ValueRetriever>> parameters
 ) const {
-    auto [items] = util::get_parameters_first_parent<1>(parent, parameters);
+    auto [items] = aggregateParameters<1>(parent, parameters);
     return std::make_shared<FirstFuncImpl>(items);
 }
 
@@ -615,7 +597,7 @@ LastFunction::value(
     std::shared_ptr<ValueRetriever> parent, 
     std::vector<std::shared_ptr<ValueRetriever>> parameters
 ) const {
-    auto [items] = util::get_parameters_first_parent<1>(parent, parameters);
+    auto [items] = aggregateParameters<1>(parent, parameters);
     return std::make_shared<LastFuncImpl>(items);
 }
 

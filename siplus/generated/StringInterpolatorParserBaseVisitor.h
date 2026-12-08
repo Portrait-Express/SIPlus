@@ -43,19 +43,15 @@ public:
     return visitChildren(ctx);
   }
 
+  virtual std::any visitVariable(StringInterpolatorParser::VariableContext *ctx) override {
+    return visitChildren(ctx);
+  }
+
   virtual std::any visitAccessor(StringInterpolatorParser::AccessorContext *ctx) override {
     return visitChildren(ctx);
   }
 
   virtual std::any visitIndexer(StringInterpolatorParser::IndexerContext *ctx) override {
-    return visitChildren(ctx);
-  }
-
-  virtual std::any visitVariable(StringInterpolatorParser::VariableContext *ctx) override {
-    return visitChildren(ctx);
-  }
-
-  virtual std::any visitLiteral(StringInterpolatorParser::LiteralContext *ctx) override {
     return visitChildren(ctx);
   }
 
@@ -83,35 +79,15 @@ public:
     return visitChildren(ctx);
   }
 
-  virtual std::any visitPiped_suffixable_expr(StringInterpolatorParser::Piped_suffixable_exprContext *ctx) override {
+  virtual std::any visitStatementFunctionDefinition(StringInterpolatorParser::StatementFunctionDefinitionContext *ctx) override {
     return visitChildren(ctx);
   }
 
-  virtual std::any visitPiped_expr_part(StringInterpolatorParser::Piped_expr_partContext *ctx) override {
+  virtual std::any visitStatementVariableDeclaration(StringInterpolatorParser::StatementVariableDeclarationContext *ctx) override {
     return visitChildren(ctx);
   }
 
-  virtual std::any visitPiped_expr(StringInterpolatorParser::Piped_exprContext *ctx) override {
-    return visitChildren(ctx);
-  }
-
-  virtual std::any visitSuffixable_expr(StringInterpolatorParser::Suffixable_exprContext *ctx) override {
-    return visitChildren(ctx);
-  }
-
-  virtual std::any visitExpr_suffix(StringInterpolatorParser::Expr_suffixContext *ctx) override {
-    return visitChildren(ctx);
-  }
-
-  virtual std::any visitExpr(StringInterpolatorParser::ExprContext *ctx) override {
-    return visitChildren(ctx);
-  }
-
-  virtual std::any visitBlock_stmt(StringInterpolatorParser::Block_stmtContext *ctx) override {
-    return visitChildren(ctx);
-  }
-
-  virtual std::any visitBlock_expr(StringInterpolatorParser::Block_exprContext *ctx) override {
+  virtual std::any visitStatementExpression(StringInterpolatorParser::StatementExpressionContext *ctx) override {
     return visitChildren(ctx);
   }
 
@@ -123,43 +99,123 @@ public:
     return visitChildren(ctx);
   }
 
-  virtual std::any visitExpression_program(StringInterpolatorParser::Expression_programContext *ctx) override {
+  virtual std::any visitExpressionInvocation(StringInterpolatorParser::ExpressionInvocationContext *ctx) override {
     return visitChildren(ctx);
   }
 
-  virtual std::any visitInterp_eval(StringInterpolatorParser::Interp_evalContext *ctx) override {
+  virtual std::any visitExpressionAddSubtract(StringInterpolatorParser::ExpressionAddSubtractContext *ctx) override {
     return visitChildren(ctx);
   }
 
-  virtual std::any visitInterp_loop_start(StringInterpolatorParser::Interp_loop_startContext *ctx) override {
+  virtual std::any visitExpresssionVariableAssignment(StringInterpolatorParser::ExpresssionVariableAssignmentContext *ctx) override {
     return visitChildren(ctx);
   }
 
-  virtual std::any visitInterp_loop_end(StringInterpolatorParser::Interp_loop_endContext *ctx) override {
+  virtual std::any visitExpressionPrefixUnary(StringInterpolatorParser::ExpressionPrefixUnaryContext *ctx) override {
     return visitChildren(ctx);
   }
 
-  virtual std::any visitInterp_loop(StringInterpolatorParser::Interp_loopContext *ctx) override {
+  virtual std::any visitExpressionBlock(StringInterpolatorParser::ExpressionBlockContext *ctx) override {
     return visitChildren(ctx);
   }
 
-  virtual std::any visitInterp_stmt(StringInterpolatorParser::Interp_stmtContext *ctx) override {
+  virtual std::any visitExpressionDefault(StringInterpolatorParser::ExpressionDefaultContext *ctx) override {
     return visitChildren(ctx);
   }
 
-  virtual std::any visitInterp_normal(StringInterpolatorParser::Interp_normalContext *ctx) override {
+  virtual std::any visitExpressionComparison(StringInterpolatorParser::ExpressionComparisonContext *ctx) override {
     return visitChildren(ctx);
   }
 
-  virtual std::any visitInterp_part(StringInterpolatorParser::Interp_partContext *ctx) override {
+  virtual std::any visitExpressionBoolean(StringInterpolatorParser::ExpressionBooleanContext *ctx) override {
     return visitChildren(ctx);
   }
 
-  virtual std::any visitInterpolated_str(StringInterpolatorParser::Interpolated_strContext *ctx) override {
+  virtual std::any visitExpressionVariableReference(StringInterpolatorParser::ExpressionVariableReferenceContext *ctx) override {
     return visitChildren(ctx);
   }
 
-  virtual std::any visitProgram(StringInterpolatorParser::ProgramContext *ctx) override {
+  virtual std::any visitExpressionFunctionDefinition(StringInterpolatorParser::ExpressionFunctionDefinitionContext *ctx) override {
+    return visitChildren(ctx);
+  }
+
+  virtual std::any visitExpressionSuffix(StringInterpolatorParser::ExpressionSuffixContext *ctx) override {
+    return visitChildren(ctx);
+  }
+
+  virtual std::any visitExpressionPrimitive(StringInterpolatorParser::ExpressionPrimitiveContext *ctx) override {
+    return visitChildren(ctx);
+  }
+
+  virtual std::any visitExpressionArrayLiteral(StringInterpolatorParser::ExpressionArrayLiteralContext *ctx) override {
+    return visitChildren(ctx);
+  }
+
+  virtual std::any visitExpressionMultiplyDivide(StringInterpolatorParser::ExpressionMultiplyDivideContext *ctx) override {
+    return visitChildren(ctx);
+  }
+
+  virtual std::any visitExpressionPipedSuffix(StringInterpolatorParser::ExpressionPipedSuffixContext *ctx) override {
+    return visitChildren(ctx);
+  }
+
+  virtual std::any visitExpressionUnpiped(StringInterpolatorParser::ExpressionUnpipedContext *ctx) override {
+    return visitChildren(ctx);
+  }
+
+  virtual std::any visitExpressionPipedInvocation(StringInterpolatorParser::ExpressionPipedInvocationContext *ctx) override {
+    return visitChildren(ctx);
+  }
+
+  virtual std::any visitInterpolated_eval(StringInterpolatorParser::Interpolated_evalContext *ctx) override {
+    return visitChildren(ctx);
+  }
+
+  virtual std::any visitInterpolated_block_end(StringInterpolatorParser::Interpolated_block_endContext *ctx) override {
+    return visitChildren(ctx);
+  }
+
+  virtual std::any visitInterpolated_loop(StringInterpolatorParser::Interpolated_loopContext *ctx) override {
+    return visitChildren(ctx);
+  }
+
+  virtual std::any visitInterpolated_conditional_start(StringInterpolatorParser::Interpolated_conditional_startContext *ctx) override {
+    return visitChildren(ctx);
+  }
+
+  virtual std::any visitInterpolated_conditional_elseif(StringInterpolatorParser::Interpolated_conditional_elseifContext *ctx) override {
+    return visitChildren(ctx);
+  }
+
+  virtual std::any visitInterpolated_conditional_else(StringInterpolatorParser::Interpolated_conditional_elseContext *ctx) override {
+    return visitChildren(ctx);
+  }
+
+  virtual std::any visitInterpolated_conditional(StringInterpolatorParser::Interpolated_conditionalContext *ctx) override {
+    return visitChildren(ctx);
+  }
+
+  virtual std::any visitInterpolated_stmt(StringInterpolatorParser::Interpolated_stmtContext *ctx) override {
+    return visitChildren(ctx);
+  }
+
+  virtual std::any visitInterpolated_normal(StringInterpolatorParser::Interpolated_normalContext *ctx) override {
+    return visitChildren(ctx);
+  }
+
+  virtual std::any visitInterpolated_part(StringInterpolatorParser::Interpolated_partContext *ctx) override {
+    return visitChildren(ctx);
+  }
+
+  virtual std::any visitInterpolated_string(StringInterpolatorParser::Interpolated_stringContext *ctx) override {
+    return visitChildren(ctx);
+  }
+
+  virtual std::any visitProgram_interpolation(StringInterpolatorParser::Program_interpolationContext *ctx) override {
+    return visitChildren(ctx);
+  }
+
+  virtual std::any visitProgram_expression(StringInterpolatorParser::Program_expressionContext *ctx) override {
     return visitChildren(ctx);
   }
 

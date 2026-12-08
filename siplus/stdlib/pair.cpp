@@ -93,7 +93,7 @@ PairFunction::value(
     std::shared_ptr<ValueRetriever> parent,
     std::vector<std::shared_ptr<ValueRetriever>> parameters
 ) const {
-    auto [first, second] = util::get_parameters_first_parent<2>(parent, parameters);
+    auto [first, second] = aggregateParameters<2>(parent, parameters);
     return detail::make_retriever<PairFunctionImpl>(first, second);
 }
 

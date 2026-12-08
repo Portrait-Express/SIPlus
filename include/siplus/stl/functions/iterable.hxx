@@ -22,6 +22,8 @@ namespace stl {
  * @endcode
  */
 struct SIPLUS_EXPORT map_func : Function  {
+    map_func() : Function("map") {}
+
     std::shared_ptr<ValueRetriever> value(
         std::shared_ptr<ValueRetriever> parent, 
         std::vector<std::shared_ptr<ValueRetriever>> parameters
@@ -39,6 +41,8 @@ struct SIPLUS_EXPORT map_func : Function  {
  * @endcode
  */
 struct SIPLUS_EXPORT length_func : Function  {
+    length_func() : Function("length") {}
+
     std::shared_ptr<ValueRetriever> value(
         std::shared_ptr<ValueRetriever> parent, 
         std::vector<std::shared_ptr<ValueRetriever>> parameters
@@ -56,6 +60,8 @@ struct SIPLUS_EXPORT length_func : Function  {
  * @endcode
  */
 struct SIPLUS_EXPORT join_func : Function  {
+    join_func() : Function("join") {}
+
     std::shared_ptr<ValueRetriever> value(
         std::shared_ptr<ValueRetriever> parent, 
         std::vector<std::shared_ptr<ValueRetriever>> parameters
@@ -67,6 +73,8 @@ struct SIPLUS_EXPORT join_func : Function  {
  * Uses `eq` to compare values.
  */
 struct SIPLUS_EXPORT contains_func : Function {
+    contains_func() : Function("contains") {}
+
     std::shared_ptr<ValueRetriever> value(
         std::shared_ptr<ValueRetriever> parent, 
         std::vector<std::shared_ptr<ValueRetriever>> parameters
@@ -84,6 +92,8 @@ struct SIPLUS_EXPORT contains_func : Function {
  * @endcode
  */
 struct SIPLUS_EXPORT each_func : Function  {
+    each_func() : Function("each") {}
+
     std::shared_ptr<ValueRetriever> value(
         std::shared_ptr<ValueRetriever> parent, 
         std::vector<std::shared_ptr<ValueRetriever>> parameters
@@ -101,6 +111,8 @@ struct SIPLUS_EXPORT each_func : Function  {
  * @endcode
  */
 struct SIPLUS_EXPORT all_func : Function  {
+    all_func() : Function("all") {}
+
     std::shared_ptr<ValueRetriever> value(
         std::shared_ptr<ValueRetriever> parent, 
         std::vector<std::shared_ptr<ValueRetriever>> parameters
@@ -118,6 +130,8 @@ struct SIPLUS_EXPORT all_func : Function  {
  * @endcode
  */
 struct SIPLUS_EXPORT any_func : Function  {
+    any_func() : Function("any") {}
+
     std::shared_ptr<ValueRetriever> value(
         std::shared_ptr<ValueRetriever> parent, 
         std::vector<std::shared_ptr<ValueRetriever>> parameters
@@ -135,6 +149,8 @@ struct SIPLUS_EXPORT any_func : Function  {
  * @endcode
  */
 struct SIPLUS_EXPORT sort_func : Function  {
+    sort_func() : Function("sort") {}
+
     std::shared_ptr<ValueRetriever> value(
         std::shared_ptr<ValueRetriever> parent, 
         std::vector<std::shared_ptr<ValueRetriever>> parameters
@@ -142,6 +158,8 @@ struct SIPLUS_EXPORT sort_func : Function  {
 };
 
 struct SIPLUS_EXPORT UniqueFunction : Function {
+    UniqueFunction() : Function("unique") {}
+
     std::shared_ptr<ValueRetriever> value(
         std::shared_ptr<ValueRetriever> parent, 
         std::vector<std::shared_ptr<ValueRetriever>> parameters
@@ -149,6 +167,8 @@ struct SIPLUS_EXPORT UniqueFunction : Function {
 };
 
 struct SIPLUS_EXPORT FlatFunction : Function {
+    FlatFunction() : Function("flat") {}
+
     std::shared_ptr<ValueRetriever> value(
         std::shared_ptr<ValueRetriever> parent, 
         std::vector<std::shared_ptr<ValueRetriever>> parameters
@@ -156,6 +176,8 @@ struct SIPLUS_EXPORT FlatFunction : Function {
 };
 
 struct SIPLUS_EXPORT ConcatFunction : Function {
+    ConcatFunction() : Function("concat") {}
+
     std::shared_ptr<ValueRetriever> value(
         std::shared_ptr<ValueRetriever> parent, 
         std::vector<std::shared_ptr<ValueRetriever>> parameters
@@ -163,6 +185,8 @@ struct SIPLUS_EXPORT ConcatFunction : Function {
 };
 
 struct SIPLUS_EXPORT FirstFunction : Function {
+    FirstFunction() : Function("first") {}
+
     std::shared_ptr<ValueRetriever> value(
         std::shared_ptr<ValueRetriever> parent, 
         std::vector<std::shared_ptr<ValueRetriever>> parameters
@@ -171,6 +195,8 @@ struct SIPLUS_EXPORT FirstFunction : Function {
 
 
 struct SIPLUS_EXPORT LastFunction : Function {
+    LastFunction() : Function("last") {}
+
     std::shared_ptr<ValueRetriever> value(
         std::shared_ptr<ValueRetriever> parent, 
         std::vector<std::shared_ptr<ValueRetriever>> parameters

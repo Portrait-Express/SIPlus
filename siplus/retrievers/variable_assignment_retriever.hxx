@@ -3,6 +3,7 @@
 #define INCLUDE_RETRIEVERS_VARIABLE_ASSIGNMENT_RETRIEVER_HXX_
 
 #include "siplus/context.hxx"
+#include "../variable.hxx"
 
 #include <memory>
 

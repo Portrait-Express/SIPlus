@@ -23,14 +23,14 @@ template<simple_value_retrievable_type T, simple_value_retrievable_type V>
 struct typed_binary_operator_function : Function {
     using operator_function = std::function<typename V::data_type (typename T::data_type, typename T::data_type)>;
 
-    typed_binary_operator_function(operator_function operate) : operator_(operate) {}
+    typed_binary_operator_function(std::string name, operator_function operate) : Function(name), operator_(operate) {}
 
     std::shared_ptr<ValueRetriever> 
     value(
         std::shared_ptr<ValueRetriever> parent, 
         std::vector<std::shared_ptr<ValueRetriever>> parameters
     ) const override {
-        auto [a, b] = util::get_parameters_first_parent<2>(parent, parameters);
+        auto [a, b] = aggregateParameters<2>(parent, parameters);
         return std::make_shared<impl>(operator_, a, b);
     }
 
@@ -56,6 +56,7 @@ struct typed_binary_operator_function : Function {
     };
 
 private:
+    std::string name_;
     operator_function operator_;
 };
 
@@ -70,14 +71,14 @@ template<simple_value_retrievable_type T, simple_value_retrievable_type V>
 struct typed_unary_operator_function : Function {
     using operator_function = std::function<typename V::data_type (typename T::data_type)>;
 
-    typed_unary_operator_function(operator_function operate) : operator_(operate) {}
+    typed_unary_operator_function(std::string name, operator_function operate) : Function(name), operator_(operate) {}
 
     std::shared_ptr<ValueRetriever> 
     value(
         std::shared_ptr<ValueRetriever> parent, 
         std::vector<std::shared_ptr<ValueRetriever>> parameters
     ) const override {
-        auto [input] = util::get_parameters_first_parent<1>(parent, parameters);
+        auto [input] = aggregateParameters<1>(parent, parameters);
         return std::make_shared<impl>(operator_, input);
     }
 

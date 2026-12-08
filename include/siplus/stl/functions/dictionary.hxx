@@ -28,6 +28,8 @@ struct SIPLUS_EXPORT DictionaryType : public TypeInfo {
 };
 
 struct SIPLUS_EXPORT DictionaryNewFunction : Function {
+    DictionaryNewFunction() : Function("dict_new") {}
+
     std::shared_ptr<ValueRetriever> value(
         std::shared_ptr<ValueRetriever> parent,
         std::vector<std::shared_ptr<ValueRetriever>> parameters
@@ -35,6 +37,8 @@ struct SIPLUS_EXPORT DictionaryNewFunction : Function {
 };
 
 struct SIPLUS_EXPORT DictionaryHasFunc : Function {
+    DictionaryHasFunc() : Function("dict_has") {}
+
     std::shared_ptr<ValueRetriever> value(
         std::shared_ptr<ValueRetriever> parent,
         std::vector<std::shared_ptr<ValueRetriever>> parameters
@@ -42,6 +46,8 @@ struct SIPLUS_EXPORT DictionaryHasFunc : Function {
 };
 
 struct SIPLUS_EXPORT DictionarySetFunc : Function {
+    DictionarySetFunc() : Function("dict_set") {}
+
     std::shared_ptr<ValueRetriever> value(
         std::shared_ptr<ValueRetriever> parent,
         std::vector<std::shared_ptr<ValueRetriever>> parameters
@@ -49,6 +55,8 @@ struct SIPLUS_EXPORT DictionarySetFunc : Function {
 };
 
 struct SIPLUS_EXPORT DictionaryGetFunc : Function {
+    DictionaryGetFunc() : Function("dict_get") {}
+
     std::shared_ptr<ValueRetriever> value(
         std::shared_ptr<ValueRetriever> parent,
         std::vector<std::shared_ptr<ValueRetriever>> parameters
@@ -56,6 +64,8 @@ struct SIPLUS_EXPORT DictionaryGetFunc : Function {
 };
 
 struct SIPLUS_EXPORT DictionaryRemoveFunc : Function {
+    DictionaryRemoveFunc() : Function("dict_remove") {}
+
     std::shared_ptr<ValueRetriever> value(
         std::shared_ptr<ValueRetriever> parent,
         std::vector<std::shared_ptr<ValueRetriever>> parameters
@@ -63,6 +73,8 @@ struct SIPLUS_EXPORT DictionaryRemoveFunc : Function {
 };
 
 struct SIPLUS_EXPORT DictionaryValuesFunc : Function {
+    DictionaryValuesFunc() : Function("dict_values") {}
+
     std::shared_ptr<ValueRetriever> value(
         std::shared_ptr<ValueRetriever> parent,
         std::vector<std::shared_ptr<ValueRetriever>> parameters
@@ -70,6 +82,8 @@ struct SIPLUS_EXPORT DictionaryValuesFunc : Function {
 };
 
 struct SIPLUS_EXPORT DictionaryKeysFunc : Function {
+    DictionaryKeysFunc() : Function("dict_keys") {}
+
     std::shared_ptr<ValueRetriever> value(
         std::shared_ptr<ValueRetriever> parent,
         std::vector<std::shared_ptr<ValueRetriever>> parameters
@@ -77,6 +91,8 @@ struct SIPLUS_EXPORT DictionaryKeysFunc : Function {
 };
 
 struct SIPLUS_EXPORT ToDictFunc : Function {
+    ToDictFunc() : Function("toDict") {}
+
     std::shared_ptr<ValueRetriever> value(
         std::shared_ptr<ValueRetriever> parent,
         std::vector<std::shared_ptr<ValueRetriever>> parameters
@@ -84,6 +100,8 @@ struct SIPLUS_EXPORT ToDictFunc : Function {
 };
 
 struct SIPLUS_EXPORT GroupFunc : Function {
+    GroupFunc() : Function("groupBy") {}
+
     std::shared_ptr<ValueRetriever> value(
         std::shared_ptr<ValueRetriever> parent,
         std::vector<std::shared_ptr<ValueRetriever>> parameters
