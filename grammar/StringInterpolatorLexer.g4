@@ -48,7 +48,6 @@ BACKSLASH: '\\' ;
 // Operator symbols
 OPERATOR_AND: AMPERSAND AMPERSAND ;
 OPERATOR_OR: PIPE PIPE ;
-OPERATOR_XOR: CARAT CARAT ;
 OPERATOR_EQUAL: EQUAL EQUAL ;
 OPERATOR_NEQUAL: BANG EQUAL ;
 OPERATOR_LTE: ANGLE_BRACE_OPEN EQUAL ;
@@ -61,8 +60,14 @@ WS: [ \t\r\n]+;
 
 // Literals
 STRING_START: '"' -> mode(STRING);
-INT: ('0'[xboXBO])?[0-9_]+ ;
-FLOAT: ( [0-9]+ '.' [0-9]* ) | ( '.' [0-9]+ ) ;
+
+INT: [0-9_]+
+   | '0' [xX] [0-9a-fA-F_]+
+   | '0' [oO] [0-7_]+
+   | '0' [bB] [01_]+
+   ;
+   
+FLOAT: ( [0-9_]+ '.' [0-9_]* ) | ( '.' [0-9_]+ ) ;
 
 // Identifiers
 ID: [a-zA-Z][a-zA-Z0-9_]*;

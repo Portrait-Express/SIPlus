@@ -18,10 +18,10 @@ public:
     AMPERSAND = 19, PIPE = 20, BANG = 21, CARAT = 22, ANGLE_BRACE_OPEN = 23, 
     ANGLE_BRACE_CLOSE = 24, EQUAL = 25, HASH = 26, DOT = 27, COMMA = 28, 
     DOLLAR = 29, SEMICOLON = 30, COLON = 31, QUESTION = 32, AT = 33, BACKSLASH = 34, 
-    OPERATOR_AND = 35, OPERATOR_OR = 36, OPERATOR_XOR = 37, OPERATOR_EQUAL = 38, 
-    OPERATOR_NEQUAL = 39, OPERATOR_LTE = 40, OPERATOR_GTE = 41, ARROW = 42, 
-    WS = 43, STRING_START = 44, INT = 45, FLOAT = 46, ID = 47, ANY = 48, 
-    STRING_TEXT = 49, STRING_ESCAPE = 50, STRING_END = 51
+    OPERATOR_AND = 35, OPERATOR_OR = 36, OPERATOR_EQUAL = 37, OPERATOR_NEQUAL = 38, 
+    OPERATOR_LTE = 39, OPERATOR_GTE = 40, ARROW = 41, WS = 42, STRING_START = 43, 
+    INT = 44, FLOAT = 45, ID = 46, ANY = 47, STRING_TEXT = 48, STRING_ESCAPE = 49, 
+    STRING_END = 50
   };
 
   enum {
@@ -113,6 +113,7 @@ public:
     IntegerContext(antlr4::ParserRuleContext *parent, size_t invokingState);
     virtual size_t getRuleIndex() const override;
     antlr4::tree::TerminalNode *INT();
+    antlr4::tree::TerminalNode *HYPHEN();
 
 
     virtual std::any accept(antlr4::tree::ParseTreeVisitor *visitor) override;
@@ -126,6 +127,7 @@ public:
     FloatContext(antlr4::ParserRuleContext *parent, size_t invokingState);
     virtual size_t getRuleIndex() const override;
     antlr4::tree::TerminalNode *FLOAT();
+    antlr4::tree::TerminalNode *HYPHEN();
 
 
     virtual std::any accept(antlr4::tree::ParseTreeVisitor *visitor) override;
@@ -484,8 +486,10 @@ public:
   public:
     ExpressionPrefixUnaryContext(Unpiped_expressionContext *ctx);
 
-    antlr4::tree::TerminalNode *BANG();
+    antlr4::Token *op = nullptr;
     Unpiped_expressionContext *unpiped_expression();
+    antlr4::tree::TerminalNode *BANG();
+    antlr4::tree::TerminalNode *HYPHEN();
 
     virtual std::any accept(antlr4::tree::ParseTreeVisitor *visitor) override;
   };
@@ -538,7 +542,6 @@ public:
     Unpiped_expressionContext* unpiped_expression(size_t i);
     antlr4::tree::TerminalNode *OPERATOR_AND();
     antlr4::tree::TerminalNode *OPERATOR_OR();
-    antlr4::tree::TerminalNode *OPERATOR_XOR();
     std::vector<antlr4::tree::TerminalNode *> WS();
     antlr4::tree::TerminalNode* WS(size_t i);
 

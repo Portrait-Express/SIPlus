@@ -47,8 +47,12 @@ std::string get_escape(const std::string& escape) {
 
 //INT: ('0'[xboXBO])?[0-9_]+ ;
 int64_t parse_int(std::string text) {
-    std::transform(text.begin(), text.end(), text.begin(),
-                   [](char c) { return std::tolower(c); });
+    std::transform(
+        text.begin(), 
+        text.end(), 
+        text.begin(),
+        [](char c) { return std::tolower(c); }
+    );
 
     text.erase(std::remove(text.begin(), text.end(), '_'), text.end());
 
@@ -180,13 +184,25 @@ std::any siplus_visitor::visitString(StringInterpolatorParser::StringContext *no
 }
 
 std::any siplus_visitor::visitInteger(StringInterpolatorParser::IntegerContext *node) {
-    currentValue_ = make_data<types::IntegerType>(parse_int(node->getText()));
+    int64_t intVal = parse_int(node->getText());
+
+    if(node->HYPHEN()) {
+        intVal = -intVal;
+    }
+
+    currentValue_ = make_data<types::IntegerType>(intVal);
 
     return {};
 }
 
 std::any siplus_visitor::visitFloat(StringInterpolatorParser::FloatContext *node) {
-    currentValue_ = make_data<types::FloatType>(parse_float(node->getText()));
+    double floatVal = parse_float(node->getText());
+
+    if(node->HYPHEN()) {
+        floatVal = -floatVal;
+    }
+
+    currentValue_ = make_data<types::FloatType>(floatVal);
 
     return {};
 }
@@ -444,11 +460,14 @@ std::any siplus_visitor::visitExpressionSuffix(StringInterpolatorParser::Express
 std::any siplus_visitor::visitExpressionPrefixUnary(StringInterpolatorParser::ExpressionPrefixUnaryContext *ctx) {
     visit(ctx->unpiped_expression());
 
-    // We only support a not operator right now, so no checks needed
-    currentExpression_ = detail::make_retriever<UnaryOperatorRetriever>(
-        consumeExpr(), 
-        [](auto val) static { return make_data(!val); }
-    );
+    std::function<UnknownDataTypeContainer (UnknownDataTypeContainer)> impl;
+    if(ctx->BANG()) {
+        impl = [](auto val) static { return make_data(!val); };
+    } else if(ctx->HYPHEN()) {
+        impl = [](auto val) static { return val * make_data(-1); };
+    }
+
+    currentExpression_ = detail::make_retriever<UnaryOperatorRetriever>(consumeExpr(), impl);
 
     return {};
 }
@@ -536,8 +555,6 @@ std::any siplus_visitor::visitExpressionBoolean(StringInterpolatorParser::Expres
         impl = [](auto left, auto right) static { return make_data(left && right); };
     } else if(ctx->OPERATOR_OR()) {
         impl = [](auto left, auto right) static { return make_data(left || right); };
-    } else if(ctx->OPERATOR_XOR()) {
-        impl = [](auto left, auto right) static { return make_data(left != right); };
     } else {
         throw std::runtime_error{"Invalid operator for logical operation"};
     }

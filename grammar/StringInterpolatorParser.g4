@@ -6,8 +6,8 @@ tokenVocab=StringInterpolatorLexer;
 
 // Primitives
 string: STRING_START ( STRING_TEXT | STRING_ESCAPE )* STRING_END ;
-integer: INT ;
-float: FLOAT ;
+integer: HYPHEN? INT ;
+float: HYPHEN? FLOAT ;
 boolean: TRUE | FALSE ;
 null: NULL ;
 primitive: string | integer | float | boolean | null ;
@@ -62,7 +62,7 @@ unpiped_expression:
     | function_definition                           #expressionFunctionDefinition
     | block                                         #expressionBlock
     | unpiped_expression WS* ( accessor | indexer ) #expressionSuffix
-    | BANG unpiped_expression                       #expressionPrefixUnary
+    | op=( BANG | HYPHEN ) unpiped_expression       #expressionPrefixUnary
     | left=unpiped_expression WS* (
         STAR | SLASH
     ) WS* right=unpiped_expression                  #expressionMultiplyDivide
@@ -80,7 +80,6 @@ unpiped_expression:
     | left=unpiped_expression WS* (
         OPERATOR_AND 
         | OPERATOR_OR 
-        | OPERATOR_XOR
     ) WS* right=unpiped_expression                  #expressionBoolean
     | call                                          #expressionInvocation
     | variable_assignment                           #expresssionVariableAssignment

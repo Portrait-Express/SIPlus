@@ -10,6 +10,7 @@ CATEGORY_SUB(Interpolation, Base);
 CATEGORY_SUB(Expression, Base);
 CATEGORY_SUB(Variables, Expression);
 
+
 TEST(Accessor, Expression) {
     expect::expression("$.x", 2);
 }
@@ -113,10 +114,103 @@ TEST(ConstMultipleInvocation, Expression) {
     ));
 }
 
-TEST(GH_2, Interpolation) {
+
+CATEGORY_SUB(Operators, Expression);
+
+CATEGORY_SUB(OperatorUnary, Operators);
+
+TEST(Negative, OperatorUnary) {
+    expect::expression("var $a = 1; -$a", -1);
+    expect::expression("var $a = 1.123; -$a", -1.123);
+}
+
+TEST(Negate, OperatorUnary) {
+    expect::expression("var $a = 1; !$a", false);
+    expect::expression("var $a = false; !$a", true);
+}
+
+
+
+CATEGORY_SUB(OperatorBinary, Operators);
+
+TEST(Add, OperatorBinary) {
+    expect::expression("2 + 3", 5);
+    expect::expression("4 + 3.7", 7.7);
+}
+
+TEST(Subtract, OperatorBinary) {
+    expect::expression("2 - 3", -1);
+    expect::expression("4 - 3.7", 4 - 3.7); // (4 - 3.7) != 0.3 - I love floats
+}
+
+TEST(Multiply, OperatorBinary) {
+    expect::expression("2 * 3", 6);
+    expect::expression("0.3 * 4", 1.2);
+}
+
+TEST(Divide, OperatorBinary) {
+    expect::expression("16 / 4", 4);
+    expect::expression("12 / 5", 2.4);
+}
+
+TEST(LessThan, OperatorBinary) {
+    expect::expression("2 < 3", true);
+    expect::expression("3 < 3", false);
+    expect::expression("4 < 3.7", false);
+}
+
+TEST(GreaterThan, OperatorBinary) {
+    expect::expression("2 > 3", false);
+    expect::expression("3 > 3", false);
+    expect::expression("4 > 3.7", true);
+}
+
+TEST(LessThanEqual, OperatorBinary) {
+    expect::expression("2 <= 3", true);
+    expect::expression("3 <= 3", true);
+    expect::expression("4 <= 3.7", false);
+}
+
+TEST(GreaterThanEqual, OperatorBinary) {
+    expect::expression("2 >= 3", false);
+    expect::expression("3 >= 3", true);
+    expect::expression("4 >= 3.7", true);
+}
+
+TEST(Equal, OperatorBinary) {
+    expect::expression("2 == 3", false);
+    expect::expression("3 == 3", true);
+}
+
+TEST(NotEqual, OperatorBinary) {
+    expect::expression("2 != 3", true);
+    expect::expression("3 != 3", false);
+}
+
+TEST(And, OperatorBinary) {
+    expect::expression("true && true", true);
+    expect::expression("false && true", false);
+    expect::expression("true && false", false);
+    expect::expression("false && false", false);
+}
+
+TEST(Or, OperatorBinary) {
+    expect::expression("true || true", true);
+    expect::expression("false || true", true);
+    expect::expression("true || false", true);
+    expect::expression("false || false", false);
+}
+
+
+
+CATEGORY_SUB(Misc, Base)
+
+TEST(GH_2, Misc) {
     //Variables not defined in parameters / segfaulting
     test_interpolation("{ add $job 3 }", "5", {{"job", make_data<types::IntegerType>(2)}});
 }
+
+
 
 int test_base(int, char** const) {
     auto result = RUN_CATEGORY(Base);
