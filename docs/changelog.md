@@ -1,3 +1,24 @@
+# 3.0.0
+- Added Function type for values
+  - Function declaration syntax does not change, but you can now use the same syntax anywhere an 
+    expression is accepted to pass a callback. Standard functions that previously worked with an 
+    expression (e.g. `map`, `groupBy`) now accept function types instead of expressions. See 
+    updated syntax docs for more info.
+- Added Callable type extension
+- Added conditional template syntax (see updated syntax docs)
+- Added operators (`+`, `-`, `<`, `>=`, `||`, `!`, ==`, so on...)
+- Changed the index variable from `.` to `$`
+  - This was needed for parsing reasons, the ambiguity between the chained index syntax and the
+    root index syntax was difficult to maintain.
+- Changed return types of parser functions from TextConstructor to Template, and ValueRetriever to Expression.
+  - This removes the old `parser.context().builder()` method of invoking a template. You now no
+    longer need to construct an InvocationContext to invoke a template, and can just pass the data
+    objects directly to the template objects. The internal
+
+    The internal components still use InvocationContext, but now you no longer need to interact 
+    with the system unless you yourself are implementing a `ValueRetriever`, other extension.
+- Completely rewrote the syntax tree visitor, and the variable scoping logic.
+
 # 2.3.1
 - Added `groupBy`, `toDict`, `unique`, `flat`, `concat`, `first`, and `last` functions
 
