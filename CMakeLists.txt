@@ -3,6 +3,7 @@ cmake_minimum_required(VERSION 3.20)
 option(SIPLUS_BUILD_EXAMPLES "Build Examples" On)
 option(WITH_STATIC_CRT "(MSVC Visual C++) Enable to statically link CRT, which avoids requiring users to install the redistribution package.
  To disable with: -DWITH_STATIC_CRT=Off" On)
+option(SIPLUS_USE_STACKTRACE "Use std::stacktrace and include a stacktrace in each SIPlusException" Off)
 set(SIPLUS_NAMESPACE SIPlus CACHE STRING "Optionally specify a different root namespace")
 
 if(SIPLUS_BUILD_EXAMPLES)
@@ -90,6 +91,7 @@ if(EMSCRIPTEN)
     add_link_options(-fwasm-exceptions)
 endif()
 
+
 add_subdirectory(dependencies)
 
 add_library(siplus ${SIPLUS_SOURCES})
@@ -97,7 +99,11 @@ target_precompile_headers(siplus PRIVATE "${PROJECT_SOURCE_DIR}/include/siplus/p
 add_compile_definitions(SIPLUS_BUILD)
 
 target_include_directories(siplus PUBLIC include)
-target_link_libraries(siplus antlr4_static)
+target_link_libraries(siplus PRIVATE antlr4_static)
+
+if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND SIPLUS_USE_STACKTRACE) 
+    target_link_libraries(siplus PRIVATE stdc++exp)
+endif()
 
 if(MSVC)
     target_compile_options(siplus PUBLIC -Zc:preprocessor)

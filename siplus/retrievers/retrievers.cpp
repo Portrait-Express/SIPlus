@@ -1,5 +1,6 @@
 #include "binary_operator_retriever.hxx"
 #include "invoke_callable_retriever.hxx"
+#include "scoped_retriever_wrapper.hxx"
 #include "siplus/config.h"
 
 #include "siplus/context.hxx"
@@ -125,6 +126,12 @@ UnknownDataTypeContainer InvokeCallableValueRetriever::retrieve(InvocationContex
     }
 
     return callable->invoke(function, value, arguments);
+}
+
+UnknownDataTypeContainer ScopedRetrieverWrapper::retrieve(InvocationContext& value) const {
+    auto ctx = scopeInfo->wrapContext(value.shared_from_this());
+
+    return contents_->retrieve(*ctx);
 }
 
 } /* SIPLUS_NAMESPACE */

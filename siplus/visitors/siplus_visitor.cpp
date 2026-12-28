@@ -18,11 +18,12 @@
 #include "../types/function.hxx"
 #include "../generated/StringInterpolatorParser.h"
 #include "../generated/StringInterpolatorLexer.h"
-#include "../retrievers/indexer_value_retriever.hxx"
-#include "../retrievers/literal_array_retriever.hxx"
-#include "../retrievers/default_data_retriever.hxx"
-#include "../retrievers/invoke_callable_retriever.hxx"
 #include "../retrievers/binary_operator_retriever.hxx"
+#include "../retrievers/default_data_retriever.hxx"
+#include "../retrievers/indexer_value_retriever.hxx"
+#include "../retrievers/invoke_callable_retriever.hxx"
+#include "../retrievers/literal_array_retriever.hxx"
+#include "../retrievers/scoped_retriever_wrapper.hxx"
 #include "../retrievers/unary_operator_retriever.hxx"
 #include "../retrievers/variable_assignment_retriever.hxx"
 #include "../util.hxx"
@@ -363,9 +364,14 @@ std::any siplus_visitor::visitStatementExpression(StringInterpolatorParser::Stat
 }
 
 std::any siplus_visitor::visitStatementFunctionDefinition(StringInterpolatorParser::StatementFunctionDefinitionContext *ctx) {
-    std::string name = "(anonymous)";
+    std::string name;
     if(auto nameCtx = ctx->function_definition()->ID(); nameCtx) {
         name = nameCtx->getText();
+    } else {
+        throw SIPlusException{
+            SIPlusError::PARSE_ERROR,
+            "Function declaration does not have a name"
+        };
     }
     
     visit(ctx->function_definition());
@@ -404,8 +410,12 @@ std::any siplus_visitor::visitBlock_contents(StringInterpolatorParser::Block_con
 }
 
 std::any siplus_visitor::visitBlock(StringInterpolatorParser::BlockContext *ctx) {
-    pushScope();
+    auto scope = pushScope();
     visit(ctx->block_contents());
+
+    auto contents = consumeExpr();
+    currentExpression_ = detail::make_retriever<ScopedRetrieverWrapper>(scope, contents);
+
     popScope();
 
     return {};

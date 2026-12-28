@@ -147,6 +147,10 @@ std::string stringify_exception(std::exception_ptr ex) {
         std::stringstream ss;
         ss << e.what() << '\n' << e.stacktrace;
         return ss.str();
+    } catch(const SIPlusException& e) {
+        std::stringstream ss;
+        ss << e.what() << '\n' << e.stacktrace;
+        return ss.str();
     } catch(const std::exception& e) {
         return e.what();
     } catch(...) {

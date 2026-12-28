@@ -1,6 +1,7 @@
 #include "invocation_context.hxx"
 #include "siplus/context.hxx"
 #include "siplus/error.hxx"
+#include <iostream>
 
 namespace SIPLUS_NAMESPACE {
 
@@ -37,7 +38,8 @@ InvocationContextStorage::setVariable(
 ) {
     if(scopeId != scopeId_) {
         if(parent_) {
-            return parent_->setVariable(scopeId, name, value);
+            parent_->setVariable(scopeId, name, value);
+            return;
         } else {
             throw VariableNotDeclaredException{name};
         }

@@ -48,12 +48,17 @@ TEST(Persist, Variables) {
     expect::expression("persist const var $A = ($.x); $A", 2);
 }
 
+TEST(InsideScope, Variables) {
+    expect::expression("(var $r = 2; $r)", 2);
+}
+
 TEST(Functions, Expression) {
     expect::expression("@test => ( 2 ); @test", 2);
     expect::expression("@test(val) => ( $val.x ); @test $", 2);
 }
 
 TEST(Scope, Expression) {
+    expect::expression("@test => ( @a => (2); @a ); @test", 2);
     expect::to_throw([](){
         expect::expression("@test => ( @a => (2); @a ); @a", 2);
     }, "Expected cross-scope function invocation to throw");

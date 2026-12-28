@@ -2,10 +2,17 @@
 #ifndef INCLUDE_SIPLUS_ERROR_HXX_
 #define INCLUDE_SIPLUS_ERROR_HXX_
 
-#include <stdexcept>
+#include "siplus/config.h"
+
 #include <format>
+#include <stdexcept>
+
+#ifdef SIPLUS_USE_STACKTRACE
+#include <stacktrace>
+#endif
 
 #include "siplus/error.h"
+
 
 namespace SIPLUS_NAMESPACE {
 
@@ -50,9 +57,17 @@ enum class SIPlusError {
 class SIPlusException : public std::runtime_error {
 public:
     SIPlusException(SIPlusError code, const std::string& message) 
-        : std::runtime_error(message), code(code) {}
+        : std::runtime_error(message), code(code) 
+#ifdef SIPLUS_USE_STACKTRACE
+        , stacktrace(std::stacktrace::current())
+#endif
+    {}
 
     const SIPlusError code;
+
+#ifdef SIPLUS_USE_STACKTRACE
+    const std::stacktrace stacktrace;
+#endif
 };
 
 class VariableNotDeclaredException : public SIPlusException {
