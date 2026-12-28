@@ -1,3 +1,7 @@
+# 3.0.1
+- Fixed `()` blocks causing variable not declared errors.
+- Also added `cmake -DSIPLUS_USE_STACKTRACE` for debugging purposes
+
 # 3.0.0
 - Added Function type for values
   - Function declaration syntax does not change, but you can now use the same syntax anywhere an 
