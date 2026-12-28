@@ -96,12 +96,14 @@ std::string ConditionalConstructorStep::getPart(InvocationContext& context) {
 
     // Else part
     if(elsePart_) {
-        auto& [ scope, condition, text ] = *elsePart_;
+        auto& [ scope, pre, text ] = *elsePart_;
         auto scopeContext = scope->wrapContext(context.shared_from_this());
 
-        if(condition->retrieve(*scopeContext)) {
-            return text->construct(*scopeContext);
+        if(pre) {
+            pre->retrieve(*scopeContext);
         }
+
+        return text->construct(*scopeContext);
     }
 
     return "";

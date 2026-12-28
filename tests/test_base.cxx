@@ -103,6 +103,12 @@ TEST(LoopingStatement, Interpolation) {
     );
 }
 
+TEST(Conditional, Interpolation) {
+    test_interpolation("{? true }A{?: true }B{:}C{//}", "A");
+    test_interpolation("{? false }A{?: true }B{:}C{//}", "B");
+    test_interpolation("{? false }A{?: true }B{: var $a = 2; null }{ $a }{//}", "2");
+}
+
 TEST(ConstMultipleInvocation, Expression) {
     auto expression = get_test_context().get_expression("const var $a = 2; $a");
     auto result1 = expression->invoke();
