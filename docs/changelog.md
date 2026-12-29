@@ -1,3 +1,7 @@
+# 3.0.2
+- Fixed a segfault when using an template conditional else part without a preparation statement.
+- Fixed conditional elseif parts always acting as the main part.
+
 # 3.0.1
 - Fixed `()` blocks causing variable not declared errors.
 - Also added `cmake -DSIPLUS_USE_STACKTRACE` for debugging purposes
