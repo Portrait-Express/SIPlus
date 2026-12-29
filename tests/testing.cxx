@@ -180,6 +180,24 @@ UnknownDataTypeContainer do_expression(
     return retriever->invoke(defaultData, extra);
 }
 
+std::string do_interpolation(
+    const std::string& expression, 
+    const UnknownDataTypeContainer& defaultData,
+    const Extras extra
+) {
+    Parser parser;
+    ParseOpts opts;
+
+    if(extra.size() > 0) {
+        for(auto [key, value] : extra) {
+            opts.globals.push_back(key);
+        }
+    }
+
+    auto retriever = parser.get_interpolation(expression, opts);
+    return retriever->construct(defaultData, extra);
+}
+
 void expect::expect(bool condition, std::string message) {
     if(!condition) {
         throw_expect_failed(message);
@@ -196,6 +214,21 @@ void expect::expression(
     if(result != expected) {
         throw TestFailure{util::to_string(
             "Expected the result of '", expression, "' to equal ", expected, ". "
+            "Recieved ", result, "."
+        )};
+    }
+}
+
+void expect::interpolation(
+    const std::string& text, 
+    const std::string& expected,
+    const SIPlus::UnknownDataTypeContainer& defaultData,
+    const std::unordered_map<std::string, SIPlus::UnknownDataTypeContainer> extra
+) {
+    auto result = do_interpolation(text, defaultData, extra);
+    if(result != expected) {
+        throw TestFailure{util::to_string(
+            "Expected the result of '", text, "' to equal ", expected, ". "
             "Recieved ", result, "."
         )};
     }

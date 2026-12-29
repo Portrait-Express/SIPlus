@@ -1,7 +1,6 @@
 #include <memory>
 #include <sstream>
 
-#include "invocation_context.hxx"
 #include "text.hxx"
 
 namespace SIPLUS_NAMESPACE {
@@ -77,19 +76,20 @@ ConditionalConstructorStep::ConditionalConstructorStep(
     elsePart_(std::move(elsePart)) {}
 
 std::string ConditionalConstructorStep::getPart(InvocationContext& context) {
-    auto& [ mainScope, mainCondition, mainText ] = mainCondition_;
-    auto mainContext = mainScope->wrapContext(context.shared_from_this());
+    auto& [ scope, condition, text ] = mainCondition_;
+    auto mainContext = scope->wrapContext(context.shared_from_this());
 
     // Main part
-    if(mainCondition->retrieve(*mainContext)) {
-        return mainText->construct(*mainContext);
+    if(condition->retrieve(*mainContext)) {
+        return text->construct(*mainContext);
     }
 
     // Else if parts
     for(auto& [ scope, condition, text ] : elseifParts_) {
         auto scopeContext = scope->wrapContext(context.shared_from_this());
 
-        if(condition->retrieve(*scopeContext)) {
+        auto result = condition->retrieve(*scopeContext);
+        if(result) {
             return text->construct(*scopeContext);
         }
     }

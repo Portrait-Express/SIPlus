@@ -371,7 +371,14 @@ void expect(bool condition, std::string message);
 void expression(
     const std::string& expression, 
     const SIPlus::UnknownDataTypeContainer& expected,
-    const SIPlus::UnknownDataTypeContainer& defaultData = {},
+    const SIPlus::UnknownDataTypeContainer& defaultData = SIPLUS_NAMESPACE::make_data(test_data{}),
+    const std::unordered_map<std::string, SIPlus::UnknownDataTypeContainer> extra = {}
+);
+
+void interpolation(
+    const std::string& text, 
+    const std::string& expected,
+    const SIPlus::UnknownDataTypeContainer& defaultData = SIPLUS_NAMESPACE::make_data(test_data{}),
     const std::unordered_map<std::string, SIPlus::UnknownDataTypeContainer> extra = {}
 );
 

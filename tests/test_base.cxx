@@ -75,38 +75,38 @@ TEST(Arrays, Expression) {
 }
 
 TEST(Accessor, Interpolation) {
-    test_interpolation("TEST { $.x } HELLO", "TEST 2 HELLO");
+    expect::interpolation("TEST { $.x } HELLO", "TEST 2 HELLO");
 }
 
 TEST(Variables, Interpolation) {
-    test_interpolation("{ var $A = 123; \"\" }{ $A }", "123");
+    expect::interpolation("{ var $A = 123; \"\" }{ $A }", "123");
 }
 
 TEST(Functions, Interpolation) {
-    test_interpolation("{ @test => ( 2 ); \"\" }{ @test }", "2");
+    expect::interpolation("{ @test => ( 2 ); \"\" }{ @test }", "2");
 }
 
 TEST(Scope, Interpolation) {
     expect_throw([](){
-        test_interpolation("{ @test => ( @a => (2); @a ); \"\" }{ @a }", "2");
+        expect::interpolation("{ @test => ( @a => (2); @a ); \"\" }{ @a }", "2");
     });
 
     expect_throw([](){
-        test_interpolation("{ persist var $set = set_new; @test => ( $a = 2; $a ); \"\" }{ $a }", "2");
+        expect::interpolation("{ persist var $set = set_new; @test => ( $a = 2; $a ); \"\" }{ $a }", "2");
     });
 }
 
 TEST(LoopingStatement, Interpolation) {
-    test_interpolation(
+    expect::interpolation(
         "{# $.users } Id { $.id } is { $.username } - { $.email } {//}",
         " Id 1 is root - root@example.com  Id 2 is Admin - admin@example.com "
     );
 }
 
 TEST(Conditional, Interpolation) {
-    test_interpolation("{? true }A{?: true }B{:}C{//}", "A");
-    test_interpolation("{? false }A{?: true }B{:}C{//}", "B");
-    test_interpolation("{? false }A{?: true }B{: var $a = 2; null }{ $a }{//}", "2");
+    expect::interpolation("{? true }A{?: true }B{:}C{//}", "A");
+    expect::interpolation("{? false }A{?: true }B{:}C{//}", "B");
+    expect::interpolation("{? false }A{?: false }B{: var $a = 2; null }{ $a }{//}", "2");
 }
 
 TEST(ConstMultipleInvocation, Expression) {
@@ -218,7 +218,12 @@ CATEGORY_SUB(Misc, Base)
 
 TEST(GH_2, Misc) {
     //Variables not defined in parameters / segfaulting
-    test_interpolation("{ add $job 3 }", "5", {{"job", make_data<types::IntegerType>(2)}});
+    expect::interpolation(
+        "{ add $job 3 }", 
+        "5", 
+        UnknownDataTypeContainer{}, 
+        { {"job", make_data<types::IntegerType>(2)} }
+    );
 }
 
 

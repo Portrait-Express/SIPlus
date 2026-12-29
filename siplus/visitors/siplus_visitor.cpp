@@ -5,9 +5,7 @@
 
 #include "BufferedTokenStream.h"
 
-#include "siplus/error.h"
 #include "siplus/error.hxx"
-#include "siplus/util.hxx"
 #include "siplus/context.hxx"
 #include "siplus/value_retrievers/accessor_retriever.hxx"
 #include "siplus/value_retrievers/binary_operator_value_retriever.hxx"
@@ -652,10 +650,10 @@ std::any siplus_visitor::visitInterpolated_conditional(StringInterpolatorParser:
     for(const auto elseifCtx : elseifCtxs) {
         auto scope = pushScope();
 
-        visit(ctx->interpolated_conditional_start()->block_contents());
+        visit(elseifCtx->block_contents());
         auto condition = consumeExpr();
 
-        visit(ctx->interpolated_string());
+        visit(elseifCtx->interpolated_string());
 
         elseifParts.push_back({scope, condition, consumeConstructor()});
 
